@@ -2,24 +2,26 @@
 
 **DrPH Multivariable Analysis**
 
-This repository contains reproducible regression analyses written in R and Quarto. Each analysis has its own folder with its data, code, report and README.
+This repository contains two regression analyses of health data, written in R and Quarto. Each analysis has its own folder with its code, report and README.
 
 ## Analyses
 
-| Analysis | Topic | Status | Start here |
+| Analysis | Question | Main finding | Start here |
 |---|---|---|---|
-| Linear regression | Factors associated with quality of life | Complete | [Linear regression README](linear-regression/README.md) |
-| Logistic regression | To be confirmed | In progress; data not yet available | [Logistic regression README](logistic-regression/README.md) |
+| Linear regression | How do years working, physical activity and obesity relate to quality of life? | Physical activity was more strongly associated with quality of life in obese participants | [Linear regression README](linear-regression/README.md) |
+| Logistic regression | Which factors are associated with undiagnosed diabetes among screened adults in Kelantan, and do they differ by age? | Prevalence was 2.76%; obesity and family history had their largest odds ratios in young adults | [Logistic regression README](logistic-regression/README.md) |
 
 ## Why this project is useful
 
-The analyses are worked examples of regression for health data, from data checks and exploratory analysis to model building, model checking and interpretation. All results can be reproduced from the files provided.
+The analyses are worked examples of regression for health data, from data checks and exploratory analysis to model building, model checking and interpretation. Both test an interaction and explain what it means in practice.
 
 ## Getting started
 
 1. Download or clone this repository.
 2. Open the README in the folder of the analysis you want.
-3. To read a report, download its `.html` file and open it in a browser. To reproduce it, follow the steps in that README.
+3. To read a report, download its `.html` file and open it in a browser.
+
+The linear regression can be reproduced from the files provided. The logistic regression uses patient-level data that are not included here, so its code can be read but not run without access to those data.
 
 ## Authors and maintainers
 
