@@ -46,10 +46,6 @@ This folder contains a binary logistic regression analysis of undiagnosed diabet
 
 **To read the report,** download `nhsi_undiagnosed_dm.html` and open it in a browser, because GitHub shows HTML files as source code.
 
-## Data and privacy
-
-The dataset, `nhsi_kelantan.sav`, is included in this **private** repository. It contains one record per screened adult and has no names, identity card numbers, contact details, dates or locations. The data were used with permission from the Director of the Kelantan State Health Department. Do not share the file outside this repository, and remove it from the repository and its history before making the repository public.
-
 The source file has 141,353 records and 13 columns, with no missing values or duplicates. An existing filter in the file excludes 2,237 records with BMI below 16 or above 50 kg/m², leaving 139,116 for analysis.
 
 | Variable | Role | Levels |
