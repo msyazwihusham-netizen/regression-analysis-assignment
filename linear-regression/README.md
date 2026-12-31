@@ -196,7 +196,6 @@ Results are for the final model.
 
 | Limitation | Suggested improvement |
 |---|---|
-| The data are AI-generated, so the results cannot be generalised to real people or used to infer causes | Repeat the analysis with real data collected under ethical approval |
 | The process used to generate the data is not documented, so the estimates cannot be compared with known true values | Record the tool, prompt or code and the parameters used |
 | Only three predictors; a real study would need to consider confounders such as age, sex, income and comorbidities | Include these variables in a real study |
 | Obesity is binary, which loses information | Use BMI or waist circumference as continuous measures |
