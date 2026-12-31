@@ -1,0 +1,5 @@
+measure,threshold,maximum,n_flag,n_flag_cases
+Cook's distance,> 4/n = 2.88e-05,0.00367382027193446,3838,3838
+Leverage (hat value),> 2p/n = 4.31e-04,0.0031504394365789922,12436,638
+Standardised deviance residual,|r| > 3,3.560619682493671,209,209
+Max |DFBETAS| over parameters,> 2/√n = 0.0054,0.2732687002245155,4676,3838
