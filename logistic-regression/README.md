@@ -8,11 +8,6 @@ This folder contains a binary logistic regression analysis of undiagnosed diabet
 
 [Back to the main README](../README.md)
 
-## Why this project is useful
-
-- **For screening programmes:** it shows which screened adults were most likely to have undiagnosed DM, and how this changes with age.
-- **For students and analysts:** it is a worked example of logistic regression on a large dataset, including interactions, calibration, discrimination and sensitivity analysis.
-
 ## Contents
 
 - [Authors and maintainers](#authors-and-maintainers)
