@@ -8,14 +8,6 @@ This folder contains a reproducible Quarto analysis of how years working, physic
 
 [Back to the main README](../README.md)
 
-## Why this project is useful
-
-> **Note:** the dataset is AI-generated for teaching purposes. It does not describe real people, so the results should not be used as evidence about quality of life or to guide health decisions.
-
-- **For students:** it is a worked example of multiple linear regression in R, from data checks to model diagnostics and sensitivity analysis.
-- **For learning about interactions:** it shows how the association between physical activity and quality of life can differ by obesity status, and how a main-effects model would miss this.
-- **For reuse:** the data, code and report are all provided, so every result can be reproduced and the workflow adapted to real data.
-
 ## Contents
 
 - [Authors and maintainers](#authors-and-maintainers)
