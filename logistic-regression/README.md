@@ -6,13 +6,14 @@ This folder contains a binary logistic regression analysis of undiagnosed diabet
 
 **Main finding:** 2.76% of screened adults (95% CI 2.67–2.85%) had undiagnosed DM. The odds ratios for obesity and family history were largest in young adults, while higher odds in men appeared only from age 30.
 
+**Read the report online:** [published on Posit Connect Cloud](https://01a2cade-e59c-2bf7-bce2-8cce9f44d357.share.connect.posit.cloud/)
+
 [Back to the main README](../README.md)
 
 ## Contents
 
 - [Authors and maintainers](#authors-and-maintainers)
 - [Folder structure](#folder-structure)
-- [Data and privacy](#data-and-privacy)
 - [How to run the analysis](#how-to-run-the-analysis)
 - [Methods](#methods)
 - [Results](#results)
@@ -170,7 +171,7 @@ A large odds ratio in young adults does not mean a high absolute risk, because u
 
 | Component | Location |
 |---|---|
-| Data preparation and documentation | Report section 2; [Data and privacy](#data-and-privacy) |
+| Data preparation and documentation | Report section 2; [Folder structure](#folder-structure) |
 | Exploratory data analysis | Report section 3 |
 | Regression analysis | Report section 5; tables in section 7 |
 | Model checking | Report sections 4 and 6; sensitivity analyses in 7.4 |
