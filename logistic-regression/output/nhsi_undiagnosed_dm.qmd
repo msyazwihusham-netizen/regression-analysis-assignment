@@ -1,0 +1,1247 @@
+---
+title: "Prevalence and Factors Associated with Undiagnosed Diabetes Among Adults in Kelantan, Malaysia: A 2023–2025 Cross-Sectional Study"
+subtitle: "Binary logistic regression with effect modification by age (secondary analysis of National Health Screening Initiative data)"
+author:
+  - name: "Dr Ahmad Munir bin Che Husin (24203203)"
+  - name: "Dr Muhammad Syazwi bin Mohammad Husham (24203197)"
+  - name: "Dr Nur Syukriyah binti Abd Rasid (24203202)"
+  - name: "Dr Nadia Fatihah binti Roslan (24203198)"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true
+    embed-resources: true
+    theme: cosmo
+    fig-width: 8
+    fig-height: 5
+    fig-dpi: 110
+bibliography: references.bib
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(haven)
+  library(janitor)
+  library(gtsummary)
+  library(gt)
+  library(broom)
+  library(pROC)
+  library(ResourceSelection)
+  library(lmtest)
+  library(patchwork)
+  library(scales)
+})
+invisible(Sys.setlocale("LC_ALL", "en_US.UTF-8"))
+set.seed(20251213)
+theme_set(theme_minimal(base_size = 11))
+theme_gtsummary_language("en")
+pal2 <- c("#0072B2", "#D55E00")
+pal4 <- c("#0072B2", "#D55E00", "#009E73", "#E69F00")
+dir.create("results", showWarnings = FALSE)
+
+fmt_p <- function(p) ifelse(p < 0.001, "<0.001", sprintf("%.3f", p))
+fmt_n <- function(x) format(x, big.mark = ",")
+fmt_pt <- function(x) { v <- suppressWarnings(as.numeric(x)); ifelse(is.na(v), "—", fmt_p(v)) }
+```
+
+# Reason {#sec-reason}
+
+## Background and rationale
+
+Diabetes mellitus (DM) is common in Malaysia, and a large share of affected adults do not know they have it. The 2023 National Health and Morbidity Survey reported that about 15.6% of adults had diabetes, of whom 9.7 percentage points were already known and 5.9 percentage points had raised glucose without a known diagnosis; Kelantan was reported at 16.3% [@nhms2023]. Community screening is one route to find these people earlier. Which screened adults are most likely to have undiagnosed DM, and whether those patterns depend on age, helps decide whom to prioritise when screening capacity is limited. Local studies have linked higher BMI to undiagnosed DM [@kamarudin2024], and Asian populations are known to carry metabolic risk at lower BMI than the standard WHO cutoffs imply [@who2004bmi].
+
+This report analyses secondary data from the National Health Screening Initiative (NHSI) in Kelantan, 2023–2025.
+
+## Objectives
+
+1. Estimate the prevalence, with a 95% confidence interval (CI), of undiagnosed DM among screened adults in Kelantan from 2023 to 2025.
+2. Determine whether BMI class, gender and family history of DM are associated with undiagnosed DM, and whether these associations differ by age (effect modification), using binary logistic regression.
+
+## Variables
+
+| Role | Variable | Definition | Reference level |
+|---|---|---|---|
+| Outcome | `undiagnosed_dm` | Screening capillary glucose in the diabetic range in a person with no previous DM diagnosis (Yes = 1, No = 0) | No |
+| Predictor | `age10years` | Age band: 18–29, 30–39, 40–49, 50–59, >59 years | 18–29 |
+| Predictor | `bmi_class` | WHO BMI class: Underweight, Normal, Overweight, Obese | Normal |
+| Predictor | `gender` | Female (0), Male (1) | Female |
+| Predictor | `f_hx_dm` | Family history of DM: No (0), Yes (1) | No |
+
+Continuous `age` (years) and `bmi2` (kg/m²) are used for descriptives, plots, the correlation matrix and supplementary linearity checks. The main models use the categorical versions.
+
+## Hypotheses
+
+For each of BMI class, gender and family history, the null hypothesis is that its association with undiagnosed DM is the same in every age band (no interaction with age).
+
+## Statistical models
+
+- **Model 1 (main effects):** `undiagnosed_dm ~ age10years + bmi_class + gender + f_hx_dm`
+- **Model 2 (effect modification by age):** Model 1 `+ age10years:bmi_class + age10years:gender + age10years:f_hx_dm`
+- **Final parsimonious model:** Model 1 plus only the interaction terms that are statistically significant and epidemiologically meaningful.
+
+# Read {#sec-read}
+
+The SPSS file is read with `haven::read_sav()`, names are cleaned with `janitor::clean_names()`, labelled columns are converted to factors, and reference levels are set explicitly. The raw file is never modified.
+
+```{r}
+#| label: read-data
+raw <- read_sav("../nhsi_kelantan.sav") |>
+  clean_names()
+
+d_all <- raw |>
+  mutate(
+    undiagnosed_dm = factor(as.integer(undiagnosed_dm), 0:1, c("No", "Yes")),
+    age10years = factor(as.integer(age10years), 0:4,
+                        c("18–29", "30–39", "40–49", "50–59", ">59")),
+    gender = factor(as.integer(gender), 0:1, c("Female", "Male")),
+    f_hx_dm = factor(as.integer(f_hx_dm), 0:1, c("No", "Yes")),
+    bmi_class = factor(as.integer(bmi_class), 0:3,
+                       c("Normal", "Underweight", "Overweight", "Obese")),
+    filter = factor(as.integer(filter), 0:1, c("Not Selected", "Selected")),
+    type_bg = factor(type_bg, c("Fasting", "Random"))
+  )
+
+# Individual records are not printed here, because this report is shared publicly
+```
+
+```{r}
+#| label: read-checks
+# Structure checks
+chk <- tibble(
+  check = c("Rows", "Columns", "Duplicate id_no", "Duplicate full rows",
+            "Missing values (all columns)"),
+  result = c(nrow(d_all), ncol(d_all), sum(duplicated(d_all$id_no)),
+             sum(duplicated(d_all)), sum(is.na(d_all)))
+)
+
+# Does bmi_class follow the WHO cutoffs in bmi2?
+who_calc <- cut(d_all$bmi2, c(0, 18.5, 25, 30, Inf), right = FALSE,
+                labels = c("Underweight", "Normal", "Overweight", "Obese"))
+asia_calc <- cut(d_all$bmi2, c(0, 18.5, 23, 27.5, Inf), right = FALSE,
+                 labels = c("Underweight", "Normal", "Overweight", "Obese"))
+agree_who <- mean(who_calc == d_all$bmi_class)
+agree_asia <- mean(asia_calc == d_all$bmi_class)
+
+# What does the SPSS filter select on?
+filter_profile <- d_all |>
+  group_by(filter) |>
+  summarise(n = n(), bmi_min = min(bmi2), bmi_max = max(bmi2),
+            .groups = "drop")
+n_notsel_inrange <- d_all |>
+  filter(filter == "Not Selected", bmi2 >= 16, bmi2 <= 50) |>
+  nrow()
+```
+
+```{r}
+#| label: tbl-checks
+#| tbl-cap: "Structure checks on the raw NHSI file."
+chk |>
+  mutate(result = fmt_n(result)) |>
+  gt() |>
+  cols_label(check = "Check", result = "Result")
+```
+
+The file has `r fmt_n(nrow(d_all))` records and no missing values or duplicates. `bmi_class` matches WHO cutoffs (18.5, 25, 30 kg/m²) applied to `bmi2` in `r percent(agree_who, 0.1)` of records, and matches the Asia-Pacific cutoffs (23, 27.5) in only `r percent(agree_asia, 0.1)`. The classes are therefore WHO classes, and the analysis uses them as given.
+
+## Analysis population
+
+The SPSS filter `filter_$` marks `r fmt_n(sum(d_all$filter == "Not Selected"))` records as Not Selected. Selected records have BMI between `r min(d_all$bmi2[d_all$filter == "Selected"])` and `r max(d_all$bmi2[d_all$filter == "Selected"])` kg/m², whereas Not Selected records span `r round(filter_profile$bmi_min[1], 1)` to `r round(filter_profile$bmi_max[1], 1)` kg/m²; `r n_notsel_inrange` Not Selected records fall within 16–50 kg/m². The filter is therefore a BMI plausibility rule (BMI <16 or >50 kg/m²). We keep Selected records only, as agreed, and examine the effect of that choice in a sensitivity analysis.
+
+```{r}
+#| label: tbl-flow
+#| tbl-cap: "Data flow from the NHSI file to the analysis population."
+df <- d_all |> filter(filter == "Selected")
+
+tibble(
+  step = c("Records in NHSI file", "Excluded by SPSS filter (BMI <16 or >50 kg/m²)",
+           "Analysis population"),
+  n = c(nrow(d_all), sum(d_all$filter == "Not Selected"), nrow(df)),
+  undiagnosed_dm = c(sum(d_all$undiagnosed_dm == "Yes"),
+                     sum(d_all$undiagnosed_dm == "Yes" & d_all$filter == "Not Selected"),
+                     sum(df$undiagnosed_dm == "Yes"))
+) |>
+  mutate(across(where(is.numeric), fmt_n)) |>
+  gt() |>
+  cols_label(step = "Step", n = "Records", undiagnosed_dm = "Undiagnosed DM (n)")
+```
+
+# Explore {#sec-explore}
+
+## Prevalence of undiagnosed DM (Objective 1) {#sec-prev}
+
+```{r}
+#| label: prevalence
+prev_ci <- function(x, n) {
+  w <- prop.test(x, n, correct = FALSE)$conf.int
+  e <- binom.test(x, n)$conf.int
+  tibble(prev = 100 * x / n, lo = 100 * w[1], hi = 100 * w[2],
+         exact_lo = 100 * e[1], exact_hi = 100 * e[2])
+}
+
+prev_by <- function(data, var, label) {
+  data |>
+    group_by(level = {{ var }}) |>
+    summarise(events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop") |>
+    mutate(ci = map2(events, n, prev_ci), level = as.character(level)) |>
+    unnest(ci) |>
+    mutate(variable = label, .before = 1)
+}
+
+prev_overall <- prev_ci(sum(df$undiagnosed_dm == "Yes"), nrow(df))
+n_events <- sum(df$undiagnosed_dm == "Yes")
+```
+
+Among `r fmt_n(nrow(df))` screened adults, `r fmt_n(n_events)` had undiagnosed DM. The overall prevalence was **`r sprintf("%.2f", prev_overall$prev)`%** (95% CI `r sprintf("%.2f", prev_overall$lo)`–`r sprintf("%.2f", prev_overall$hi)`%, Wilson score interval [@wilson1927]; Clopper–Pearson exact `r sprintf("%.2f", prev_overall$exact_lo)`–`r sprintf("%.2f", prev_overall$exact_hi)`%).
+
+```{r}
+#| label: tbl-prev
+#| tbl-cap: "Prevalence of undiagnosed DM (%) with 95% Wilson CI, overall and by subgroup."
+prev_tab <- bind_rows(
+  prev_by(df |> mutate(all = "All screened adults"), all, "Overall"),
+  prev_by(df, age10years, "Age group (years)"),
+  prev_by(df, gender, "Gender"),
+  prev_by(df, f_hx_dm, "Family history of DM"),
+  prev_by(df, bmi_class, "BMI class"),
+  prev_by(df, type_bg, "Glucose test type")
+)
+write_csv(prev_tab, "results/prevalence_by_subgroup.csv")
+
+prev_tab |>
+  mutate(ci = sprintf("%.2f–%.2f", lo, hi), prev = sprintf("%.2f", prev),
+         events = fmt_n(events), n = fmt_n(n)) |>
+  select(variable, level, n, events, prev, ci) |>
+  gt(groupname_col = "variable") |>
+  cols_label(level = "", n = "Screened (n)", events = "Undiagnosed DM (n)",
+             prev = "Prevalence (%)", ci = "95% CI (%)") |>
+  cols_align("right", columns = c(n, events, prev, ci))
+```
+
+## Data quality {#sec-quality}
+
+```{r}
+#| label: tbl-quality
+#| tbl-cap: "Range checks and flags for biologically implausible or extreme values (analysis population)."
+rng <- df |>
+  summarise(across(c(age, heightm, weight, bmi2, bg),
+                   list(min = min, q1 = ~quantile(.x, .25), med = median,
+                        q3 = ~quantile(.x, .75), max = max))) |>
+  pivot_longer(everything(), names_to = c("variable", "stat"),
+               names_pattern = "(.*)_(min|q1|med|q3|max)") |>
+  pivot_wider(names_from = stat, values_from = value)
+
+iqr_flags <- function(x) {
+  q <- quantile(x, c(.25, .75)); i <- diff(q)
+  c(tukey = sum(x < q[1] - 1.5 * i | x > q[2] + 1.5 * i),
+    z3 = sum(abs(scale(x)) > 3))
+}
+fl <- map(df[c("age", "heightm", "weight", "bmi2", "bg")], iqr_flags) |>
+  map_dfr(~as_tibble_row(.x), .id = "variable")
+
+rng |>
+  left_join(fl, by = "variable") |>
+  mutate(variable = recode(variable, age = "Age (years)", heightm = "Height (m)",
+                           weight = "Weight (kg)", bmi2 = "BMI (kg/m²)",
+                           bg = "Glucose (mmol/L)")) |>
+  gt() |>
+  fmt_number(c(min, q1, med, q3, max), decimals = 1) |>
+  fmt_number(c(min, q1, med, q3, max), rows = variable == "Height (m)", decimals = 2) |>
+  fmt_number(c(tukey, z3), decimals = 0, use_seps = TRUE) |>
+  cols_label(variable = "Variable", min = "Min", q1 = "Q1", med = "Median",
+             q3 = "Q3", max = "Max", tukey = "Beyond 1.5×IQR (n)",
+             z3 = "|z| > 3 (n)")
+```
+
+```{r}
+#| label: implausible
+# Extreme values flagged for the sensitivity analysis (kept in all main analyses)
+df <- df |>
+  mutate(flag_implaus = age > 90 | heightm < 1.30 | weight > 150)
+n_flag <- sum(df$flag_implaus)
+flag_detail <- tibble(
+  rule = c("Age > 90 years", "Height < 1.30 m", "Weight > 150 kg",
+           "Any of the above", "Glucose > 25 mmol/L (not flagged; plausible in severe hyperglycaemia)"),
+  n = c(sum(df$age > 90), sum(df$heightm < 1.30), sum(df$weight > 150), n_flag,
+        sum(df$bg > 25))
+)
+```
+
+```{r}
+#| label: tbl-implausible
+#| tbl-cap: "Extreme values flagged for the sensitivity analysis."
+flag_detail |> gt() |> cols_label(rule = "Rule", n = "Records (n)")
+```
+
+Because the SPSS filter already removed BMI outside 16–50 kg/m², the remaining extremes are few: `r n_flag` records (`r percent(n_flag / nrow(df), 0.01)`) meet at least one of the rules in @tbl-implausible. They are **kept** in all main models and removed only in the sensitivity analysis (@sec-sens). Missing data: none in any column, so complete-case analysis equals full-data analysis. Recomputing BMI as weight/height² reproduces `bmi2` exactly (maximum absolute difference `r signif(max(abs(df$weight / df$heightm^2 - df$bmi2)), 2)`).
+
+The outcome definition is consistent with the glucose values: among Fasting tests, undiagnosed DM cases have glucose ≥ `r min(df$bg[df$type_bg == "Fasting" & df$undiagnosed_dm == "Yes"])` mmol/L and non-cases ≤ `r max(df$bg[df$type_bg == "Fasting" & df$undiagnosed_dm == "No"])`; among Random tests the cut is `r min(df$bg[df$type_bg == "Random" & df$undiagnosed_dm == "Yes"])` mmol/L (cases) versus ≤ `r max(df$bg[df$type_bg == "Random" & df$undiagnosed_dm == "No"])` (non-cases). This matches the usual 7.0 mmol/L (fasting) and 11.1 mmol/L (random) thresholds.
+
+## Descriptive statistics {#sec-desc}
+
+```{r}
+#| label: skewness
+skew <- function(x) mean((x - mean(x))^3) / sd(x)^3
+sk <- c(age = skew(df$age), bmi2 = skew(df$bmi2))
+```
+
+Age (skewness `r sprintf("%.2f", sk["age"])`) and BMI (skewness `r sprintf("%.2f", sk["bmi2"])`) are right-skewed (see @fig-hist), and formal normality tests are uninformative at this sample size. The median (IQR) is therefore the primary summary, with the mean (SD) shown beneath for reference.
+
+```{r}
+#| label: tbl-desc
+#| tbl-cap: "Characteristics of screened adults, overall and by undiagnosed DM status."
+tbl_desc <- df |>
+  select(age, bmi2, age10years, bmi_class, gender, f_hx_dm, type_bg, undiagnosed_dm) |>
+  tbl_summary(
+    by = "undiagnosed_dm",
+    type = list(c(age, bmi2) ~ "continuous2"),
+    statistic = list(all_continuous() ~ c("{median} ({p25}, {p75})", "{mean} ({sd})"),
+                     all_categorical() ~ "{n} ({p}%)"),
+    digits = list(all_continuous() ~ 1),
+    label = list(age ~ "Age (years)", bmi2 ~ "BMI (kg/m²)",
+                 age10years ~ "Age group (years)", bmi_class ~ "BMI class (WHO)",
+                 gender ~ "Gender", f_hx_dm ~ "Family history of DM",
+                 type_bg ~ "Glucose test type")
+  ) |>
+  add_overall() |>
+  add_p(pvalue_fun = label_style_pvalue(digits = 3)) |>
+  modify_header(label = "**Characteristic**") |>
+  modify_spanning_header(c(stat_1, stat_2) ~ "**Undiagnosed DM**") |>
+  bold_labels()
+tbl_desc |> as_gt()
+```
+
+## Distributions and group comparisons {#sec-plots}
+
+```{r}
+#| label: fig-hist
+#| fig-cap: "Distributions of age and BMI: histograms with density curves (top) and density by undiagnosed DM status (bottom)."
+#| fig-height: 6.5
+h_age <- ggplot(df, aes(age)) +
+  geom_histogram(aes(y = after_stat(density)), binwidth = 2, fill = "grey80", colour = "white") +
+  geom_density(colour = pal2[1], linewidth = 0.9) +
+  labs(x = "Age (years)", y = "Density")
+h_bmi <- ggplot(df, aes(bmi2)) +
+  geom_histogram(aes(y = after_stat(density)), binwidth = 1, fill = "grey80", colour = "white") +
+  geom_density(colour = pal2[1], linewidth = 0.9) +
+  labs(x = "BMI (kg/m²)", y = "Density")
+d_age <- ggplot(df, aes(age, colour = undiagnosed_dm, fill = undiagnosed_dm)) +
+  geom_density(alpha = 0.2, linewidth = 0.9, adjust = 1.5) +
+  scale_colour_manual(values = pal2, name = "Undiagnosed DM") +
+  scale_fill_manual(values = pal2, name = "Undiagnosed DM") +
+  labs(x = "Age (years)", y = "Density")
+d_bmi <- ggplot(df, aes(bmi2, colour = undiagnosed_dm, fill = undiagnosed_dm)) +
+  geom_density(alpha = 0.2, linewidth = 0.9, adjust = 1.5) +
+  scale_colour_manual(values = pal2, name = "Undiagnosed DM") +
+  scale_fill_manual(values = pal2, name = "Undiagnosed DM") +
+  labs(x = "BMI (kg/m²)", y = "Density")
+(h_age + h_bmi) / (d_age + d_bmi) + plot_layout(guides = "collect") &
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: fig-box-outcome
+#| fig-cap: "Age and BMI by undiagnosed DM status."
+#| fig-height: 4
+bx <- function(var, ylab) {
+  ggplot(df, aes(undiagnosed_dm, {{ var }}, fill = undiagnosed_dm)) +
+    geom_boxplot(outlier.size = 0.4, outlier.alpha = 0.25, width = 0.6) +
+    scale_fill_manual(values = pal2, guide = "none") +
+    labs(x = "Undiagnosed DM", y = ylab)
+}
+bx(age, "Age (years)") + bx(bmi2, "BMI (kg/m²)")
+```
+
+```{r}
+#| label: fig-box-cat
+#| fig-cap: "Age (top) and BMI (bottom) by gender, family history, and BMI class or age group, split by undiagnosed DM status."
+#| fig-height: 7
+box_split <- function(cols, yvar, ylab) {
+  df |>
+    select(all_of(c(cols, yvar, "undiagnosed_dm"))) |>
+    pivot_longer(all_of(cols), names_to = "predictor", values_to = "level") |>
+    mutate(predictor = recode(predictor, gender = "Gender", f_hx_dm = "Family history",
+                              bmi_class = "BMI class", age10years = "Age group")) |>
+    ggplot(aes(level, .data[[yvar]], fill = undiagnosed_dm)) +
+    geom_boxplot(outlier.size = 0.3, outlier.alpha = 0.2, width = 0.7) +
+    facet_wrap(~predictor, scales = "free_x") +
+    scale_x_discrete(guide = guide_axis(angle = 35)) +
+    scale_fill_manual(values = pal2, name = "Undiagnosed DM") +
+    labs(x = NULL, y = ylab)
+}
+box_split(c("gender", "f_hx_dm", "bmi_class"), "age", "Age (years)") /
+  box_split(c("gender", "f_hx_dm", "age10years"), "bmi2", "BMI (kg/m²)") +
+  plot_layout(guides = "collect") & theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: fig-bars
+#| fig-cap: "Prevalence of undiagnosed DM (%) with 95% Wilson CI across age groups by gender (A), by family history (B), and across BMI classes by gender (C)."
+#| fig-height: 8
+bar_prev <- function(data, x, fill, xlab, fill_lab, pal) {
+  data |>
+    group_by({{ x }}, {{ fill }}) |>
+    summarise(events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop") |>
+    mutate(ci = map2(events, n, prev_ci)) |>
+    unnest(ci) |>
+    ggplot(aes({{ x }}, prev, fill = {{ fill }})) +
+    geom_col(position = position_dodge(0.8), width = 0.75) +
+    geom_errorbar(aes(ymin = lo, ymax = hi), position = position_dodge(0.8), width = 0.25) +
+    scale_fill_manual(values = pal, name = fill_lab) +
+    labs(x = xlab, y = "Prevalence (%)")
+}
+(bar_prev(df, age10years, gender, "Age group (years)", "Gender", pal2) +
+   labs(tag = "A")) /
+  (bar_prev(df, age10years, f_hx_dm, "Age group (years)", "Family history of DM", pal2) +
+     labs(tag = "B")) /
+  (bar_prev(df, bmi_class, gender, "BMI class", "Gender", pal2) + labs(tag = "C"))
+```
+
+## Correlation of continuous predictors {#sec-cor}
+
+```{r}
+#| label: tbl-cor
+#| tbl-cap: "Correlation between age and BMI (n = analysis population)."
+cor_p <- cor.test(df$age, df$bmi2, method = "pearson")
+cor_s <- cor(df$age, df$bmi2, method = "spearman")
+tibble(
+  method = c("Pearson r", "Spearman ρ"),
+  estimate = c(unname(cor_p$estimate), cor_s),
+  ci = c(sprintf("%.3f to %.3f", cor_p$conf.int[1], cor_p$conf.int[2]), "—")
+) |>
+  gt() |>
+  fmt_number(estimate, decimals = 3) |>
+  cols_label(method = "Method", estimate = "Coefficient", ci = "95% CI")
+```
+
+```{r}
+#| label: fig-cor
+#| fig-cap: "Age against BMI: binned counts with the mean BMI at each age (line) and the correlation matrix of the two continuous predictors."
+#| fig-height: 4.5
+cm <- cor(df[c("age", "bmi2")])
+cm_long <- as.data.frame(as.table(cm)) |>
+  mutate(Var1 = recode(Var1, age = "Age", bmi2 = "BMI"),
+         Var2 = recode(Var2, age = "Age", bmi2 = "BMI"))
+p_bin <- ggplot(df, aes(age, bmi2)) +
+  geom_bin2d(bins = 50) +
+  geom_line(data = df |> group_by(age) |> summarise(bmi2 = mean(bmi2)),
+            colour = pal2[2], linewidth = 1) +
+  scale_fill_viridis_c(trans = "log10", name = "Count") +
+  labs(x = "Age (years)", y = "BMI (kg/m²)")
+p_cm <- ggplot(cm_long, aes(Var1, Var2, fill = Freq)) +
+  geom_tile(colour = "white") +
+  geom_text(aes(label = sprintf("%.2f", Freq)), size = 5) +
+  scale_fill_gradient2(low = pal2[2], mid = "white", high = pal2[1], limits = c(-1, 1),
+                       name = "r") +
+  coord_fixed() + labs(x = NULL, y = NULL)
+p_bin + p_cm + plot_layout(widths = c(2, 1.2))
+```
+
+# Assume {#sec-assume}
+
+Binary logistic regression needs the following. Each is checked in @sec-assess; here we state them and what we can already say.
+
+```{r}
+#| label: assumptions-prep
+agg_cells <- df |>
+  group_by(age10years, bmi_class) |>
+  summarise(events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop")
+n_par_m1 <- 1 + 4 + 3 + 1 + 1
+n_par_m2 <- n_par_m1 + 4 * 3 + 4 * 1 + 4 * 1
+epv_m1 <- n_events / (n_par_m1 - 1)
+epv_m2 <- n_events / (n_par_m2 - 1)
+```
+
+| Assumption | Status and how it is examined |
+|---|---|
+| Binary outcome | Met: `undiagnosed_dm` is Yes/No. |
+| Independence of observations | One record per person (no duplicate IDs). Screening site or household is not in the file, so clustering cannot be modelled; this is a limitation. |
+| Linearity in the logit | Not required for the categorical predictors in the main models. As a supplementary check, Box–Tidwell tests [@boxtidwell1962] and smoothed logit plots are run on continuous `age` and `bmi2` (@sec-linearity). |
+| No severe multicollinearity | Generalised VIF from `car::vif()` [@foxweisberg2019]; rule VIF < 5. |
+| Adequate events per variable (EPV) | `r fmt_n(n_events)` events; Model 1 has `r n_par_m1 - 1` slope parameters (EPV `r round(epv_m1)`), Model 2 has `r n_par_m2 - 1` (EPV `r round(epv_m2)`). Far above the usual ≥10 rule. The smallest age × BMI cell has `r min(agg_cells$events)` events. |
+
+# Apply {#sec-apply}
+
+## Univariable (crude) logistic regression {#sec-uni}
+
+```{r}
+#| label: labels
+var_labels <- list(age10years ~ "Age group (years)", bmi_class ~ "BMI class (WHO)",
+                   gender ~ "Gender", f_hx_dm ~ "Family history of DM")
+
+# Helper: one table with B, SE, OR, 95% CI and p
+merge_b_or <- function(t_b, t_or, or_label, global = FALSE) {
+  if (global) t_b <- t_b |> add_global_p(keep = TRUE)
+  t_b <- t_b |>
+    modify_column_unhide(columns = std.error) |>
+    modify_column_hide(columns = any_of(c("n_obs", "stat_n", "conf.low", "conf.high"))) |>
+    modify_fmt_fun(estimate ~ label_style_number(digits = 3),
+                   std.error ~ label_style_number(digits = 3),
+                   p.value ~ label_style_pvalue(digits = 3)) |>
+    modify_header(label = "**Variable**", estimate = "**B**", std.error = "**SE**",
+                  ci = "**95% CI (B)**")
+  t_or <- t_or |>
+    modify_column_hide(columns = any_of(c("n_obs", "stat_n", "p.value", "std.error",
+                                          "conf.low", "conf.high"))) |>
+    modify_fmt_fun(estimate ~ label_style_number(digits = 2)) |>
+    modify_header(estimate = paste0("**", or_label, "**"), ci = "**95% CI**")
+  tbl_merge(list(t_b, t_or),
+            tab_spanner = c("**Log-odds scale**", "**Odds-ratio scale**"))
+}
+```
+
+```{r}
+#| label: tbl-uni
+#| tbl-cap: "Univariable binary logistic regression: crude associations with undiagnosed DM (B, SE, cOR, 95% CI, Wald p-values)."
+uv_tbl <- function(expo) {
+  df |>
+    select(undiagnosed_dm, age10years, bmi_class, gender, f_hx_dm) |>
+    tbl_uvregression(y = undiagnosed_dm, method = glm,
+                     method.args = list(family = binomial),
+                     exponentiate = expo, label = var_labels,
+                     estimate_fun = label_style_number(digits = 2))
+}
+tbl_uni <- merge_b_or(uv_tbl(FALSE), uv_tbl(TRUE), or_label = "cOR")
+tbl_uni |> as_gt()
+```
+
+## Multivariable models and effect modification by age {#sec-multi}
+
+```{r}
+#| label: fit-models
+m1 <- glm(undiagnosed_dm ~ age10years + bmi_class + gender + f_hx_dm,
+          family = binomial, data = df)
+m2 <- update(m1, . ~ . + age10years:bmi_class + age10years:gender + age10years:f_hx_dm)
+
+# Term-wise likelihood-ratio tests of each interaction added to Model 1
+int_terms <- c("age10years:bmi_class", "age10years:gender", "age10years:f_hx_dm")
+int_tests <- map_dfr(int_terms, function(t) {
+  mt <- update(m1, as.formula(paste(". ~ . +", t)))
+  a <- anova(m1, mt, test = "Chisq")
+  tibble(term = t, df = a$Df[2], lr_chi2 = a$Deviance[2], p = a$`Pr(>Chi)`[2],
+         aic = AIC(mt), bic = BIC(mt))
+})
+
+# Global test: Model 2 vs Model 1
+lr_global <- lrtest(m1, m2)
+write_csv(int_tests, "results/interaction_lr_tests.csv")
+```
+
+```{r}
+#| label: tbl-int-tests
+#| tbl-cap: "Likelihood-ratio tests for each age interaction (added singly to Model 1), with the global test of Model 2 against Model 1."
+int_lab <- c("age10years:bmi_class" = "Age group × BMI class",
+             "age10years:gender" = "Age group × Gender",
+             "age10years:f_hx_dm" = "Age group × Family history")
+int_tests |>
+  transmute(Term = int_lab[term], df, lr_chi2, p, aic, bic) |>
+  add_row(Term = "All three (Model 2 vs Model 1)", df = lr_global$Df[2],
+          lr_chi2 = lr_global$Chisq[2], p = lr_global$`Pr(>Chisq)`[2],
+          aic = AIC(m2), bic = BIC(m2)) |>
+  gt() |>
+  fmt_number(c(lr_chi2, aic, bic), decimals = 1) |>
+  text_transform(fn = fmt_pt, locations = cells_body(p)) |>
+  cols_label(df = "df", lr_chi2 = "LR χ²", p = "p-value", aic = "AIC", bic = "BIC") |>
+  tab_source_note(sprintf("Model 1: AIC = %.1f, BIC = %.1f.", AIC(m1), BIC(m1)))
+```
+
+All three age interactions are statistically significant (@tbl-int-tests): age × BMI class (LR χ² = `r sprintf("%.1f", int_tests$lr_chi2[1])` on `r int_tests$df[1]` df, p `r fmt_p(int_tests$p[1])`), age × gender (χ² = `r sprintf("%.1f", int_tests$lr_chi2[2])` on `r int_tests$df[2]` df, p = `r fmt_p(int_tests$p[2])`) and age × family history (χ² = `r sprintf("%.1f", int_tests$lr_chi2[3])` on `r int_tests$df[3]` df, p `r fmt_p(int_tests$p[3])`). The smallest p-value, for gender, is still below the Bonferroni-adjusted level for three tests (0.05/3 = 0.017). Model 2 as a whole improves on Model 1 (LR χ² = `r sprintf("%.1f", lr_global$Chisq[2])` on 20 df, p `r fmt_p(lr_global[["Pr(>Chisq)"]][2])`).
+
+```{r}
+#| label: final-model
+# Retain interactions with p < 0.05; epidemiological meaningfulness is judged in the text.
+keep_terms <- int_tests |> filter(p < 0.05) |> pull(term)
+any_sig <- length(keep_terms) > 0
+f_final <- if (any_sig) {
+  reformulate(c(attr(terms(m1), "term.labels"), keep_terms), response = "undiagnosed_dm")
+} else formula(m1)
+m_final <- glm(f_final, family = binomial, data = df)
+final_is_m2 <- setequal(keep_terms, int_terms)
+final_name <- case_when(!any_sig ~ "Final (= Model 1)",
+                        final_is_m2 ~ "Final (= Model 2)",
+                        TRUE ~ "Final parsimonious")
+drop_tests <- drop1(m_final, test = "Chisq")
+```
+
+```{r}
+#| label: tbl-model-compare
+#| tbl-cap: "Comparison of Model 1, Model 2 and the final parsimonious model."
+mods <- list("Model 1" = m1, "Model 2" = m2)
+if (!final_is_m2) mods[[final_name]] <- m_final
+tibble(
+  model = names(mods),
+  k = map_int(mods, ~length(coef(.x))),
+  logLik = map_dbl(mods, ~as.numeric(logLik(.x))),
+  aic = map_dbl(mods, AIC), bic = map_dbl(mods, BIC),
+  deviance = map_dbl(mods, deviance)
+) |>
+  mutate(lr_vs_m1 = map_dbl(mods, ~if (identical(.x, m1)) NA_real_ else 2 * (as.numeric(logLik(.x)) - as.numeric(logLik(m1)))),
+         df_vs_m1 = map_dbl(mods, ~if (identical(.x, m1)) NA_real_ else length(coef(.x)) - length(coef(m1))),
+         p_vs_m1 = ifelse(is.na(lr_vs_m1), "—", fmt_p(pchisq(lr_vs_m1, df_vs_m1, lower.tail = FALSE)))) |>
+  gt() |>
+  fmt_number(c(logLik, aic, bic, deviance, lr_vs_m1), decimals = 1) |>
+  sub_missing(missing_text = "—") |>
+  cols_label(model = "Model", k = "Parameters", logLik = "Log-likelihood", aic = "AIC",
+             bic = "BIC", deviance = "Deviance", lr_vs_m1 = "LR χ² vs Model 1",
+             df_vs_m1 = "df", p_vs_m1 = "p-value")
+```
+
+The likelihood-ratio test and the AIC favour Model 2 (AIC `r sprintf("%.1f", AIC(m2))` against `r sprintf("%.1f", AIC(m1))`). BIC favours Model 1 (`r sprintf("%.1f", BIC(m1))` against `r sprintf("%.1f", BIC(m2))`), because its penalty grows with ln(n) and 20 extra parameters cost a lot at n ≈ 139,000. We do not rely on BIC alone: the interaction terms are individually significant, each has a clear epidemiological meaning (below), and Model 1 fits poorly while Model 2 fits well (@sec-gof).
+
+**Final model.** All three interactions were retained, since each is significant and has a plausible epidemiological interpretation (the effect of excess weight, the male excess and the weight of a family history can each differ between young and older adults). The final parsimonious model is therefore identical to Model 2, and Model 2 is reported as the final model throughout.
+
+## Fit metrics {#sec-fit}
+
+Fit statistics (information criteria, pseudo-R², Hosmer–Lemeshow test and AUC) are computed for each model here and reported in @tbl-fit and @tbl-metrics.
+
+```{r}
+#| label: fit-metrics
+fit_metrics <- function(m, name) {
+  ll <- as.numeric(logLik(m)); ll0 <- as.numeric(logLik(update(m, . ~ 1)))
+  n <- nobs(m)
+  cs <- 1 - exp((2 / n) * (ll0 - ll))
+  nag <- cs / (1 - exp((2 / n) * ll0))
+  hl <- hoslem.test(m$y, fitted(m), g = 10)
+  r <- roc(m$y, fitted(m), levels = c(0, 1), direction = "<", quiet = TRUE)
+  ci <- ci.auc(r)
+  list(
+    roc = r,
+    stats = tibble(model = name, n = n, events = sum(m$y), k = length(coef(m)),
+                   aic = AIC(m), bic = BIC(m), mcfadden = 1 - ll / ll0, nagelkerke = nag,
+                   hl_chi2 = unname(hl$statistic), hl_p = hl$p.value,
+                   auc = as.numeric(r$auc), auc_lo = ci[1], auc_hi = ci[3])
+  )
+}
+fm <- imap(mods, ~fit_metrics(.x, .y))
+fit_tab <- map_dfr(fm, "stats")
+rocs <- map(fm, "roc")
+write_csv(fit_tab, "results/model_fit_metrics.csv")
+
+fit_note <- function(nm) {
+  s <- fit_tab |> filter(model == nm)
+  sprintf("n = %s, events = %s; AIC = %.1f, BIC = %.1f; McFadden R² = %.4f, Nagelkerke R² = %.4f; Hosmer–Lemeshow %s; AUC = %.3f (95%% CI %.3f–%.3f).",
+          fmt_n(s$n), fmt_n(s$events), s$aic, s$bic, s$mcfadden, s$nagelkerke,
+          ifelse(s$hl_p < 0.001, "p < 0.001", paste0("p = ", fmt_p(s$hl_p))), s$auc, s$auc_lo, s$auc_hi)
+}
+```
+
+# Assess {#sec-assess}
+
+## Linearity in the logit for age and BMI {#sec-linearity}
+
+The main models treat age and BMI as categories, so a linear-in-logit assumption is not imposed on them. We still check the continuous forms for two reasons: to see whether the categories hide a strongly non-linear pattern, and to justify categorising. The Box–Tidwell test adds `x·ln(x)` terms for age and BMI to a continuous main-effects model; a significant term indicates departure from linearity in the logit [@boxtidwell1962]. A natural-spline model is compared with the linear model by a likelihood-ratio test.
+
+```{r}
+#| label: linearity
+library(splines)
+dfc <- df |>
+  mutate(age_ln = age * log(age), bmi_ln = bmi2 * log(bmi2))
+m_cont <- glm(undiagnosed_dm ~ age + bmi2 + gender + f_hx_dm, family = binomial, data = dfc)
+m_bt <- update(m_cont, . ~ . + age_ln + bmi_ln)
+bt_tab <- tidy(m_bt) |>
+  filter(term %in% c("age_ln", "bmi_ln")) |>
+  mutate(term = recode(term, age_ln = "Age × ln(Age)", bmi_ln = "BMI × ln(BMI)"))
+
+m_spl <- glm(undiagnosed_dm ~ ns(age, 4) + ns(bmi2, 4) + gender + f_hx_dm,
+             family = binomial, data = dfc)
+lr_spl <- anova(m_cont, m_spl, test = "Chisq")
+m_spl_age <- glm(undiagnosed_dm ~ ns(age, 4) + bmi2 + gender + f_hx_dm, family = binomial, data = dfc)
+m_spl_bmi <- glm(undiagnosed_dm ~ age + ns(bmi2, 4) + gender + f_hx_dm, family = binomial, data = dfc)
+lr_age <- anova(m_cont, m_spl_age, test = "Chisq")
+lr_bmi <- anova(m_cont, m_spl_bmi, test = "Chisq")
+```
+
+```{r}
+#| label: tbl-linearity
+#| tbl-cap: "Box–Tidwell terms and spline-versus-linear likelihood-ratio tests for continuous age and BMI (supplementary continuous model)."
+bind_rows(
+  bt_tab |> transmute(Test = paste("Box–Tidwell:", term), Statistic = sprintf("z = %.2f", statistic),
+                      p = p.value),
+  tibble(Test = c("Spline (4 df) vs linear: age", "Spline (4 df) vs linear: BMI"),
+         Statistic = c(sprintf("χ² = %.1f (df %d)", lr_age$Deviance[2], lr_age$Df[2]),
+                       sprintf("χ² = %.1f (df %d)", lr_bmi$Deviance[2], lr_bmi$Df[2])),
+         p = c(lr_age$`Pr(>Chi)`[2], lr_bmi$`Pr(>Chi)`[2]))
+) |>
+  gt() |>
+  text_transform(fn = fmt_pt, locations = cells_body(p)) |>
+  cols_label(Test = "Test", Statistic = "Statistic", p = "p-value")
+```
+
+```{r}
+#| label: fig-logit
+#| fig-cap: "Empirical logit of undiagnosed DM by age (single years, A) and BMI (40 quantile bins, B), with smoothed (loess) and linear fits, and binned partial residuals from the continuous model (C, D)."
+#| fig-height: 7
+elogit <- function(events, n) log((events + 0.5) / (n - events + 0.5))
+by_age <- dfc |>
+  group_by(age) |>
+  summarise(events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop") |>
+  filter(n >= 30) |> mutate(logit = elogit(events, n))
+by_bmi <- dfc |>
+  mutate(bin = ntile(bmi2, 40)) |>
+  group_by(bin) |>
+  summarise(bmi2 = mean(bmi2), events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop") |>
+  mutate(logit = elogit(events, n))
+lg_plot <- function(d, x, xlab) {
+  ggplot(d, aes({{ x }}, logit)) +
+    geom_point(aes(size = n), alpha = 0.6, colour = pal2[1]) +
+    geom_smooth(method = "loess", formula = y ~ x, se = TRUE, colour = pal2[2], fill = pal2[2], alpha = 0.15) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE, colour = "black", linetype = "dashed") +
+    scale_size_continuous(range = c(1, 3.5), guide = "none") +
+    labs(x = xlab, y = "Empirical logit")
+}
+pr <- residuals(m_cont, type = "partial")
+dfc$pr_age <- pr[, "age"]; dfc$pr_bmi <- pr[, "bmi2"]
+pr_age <- dfc |> group_by(age) |> summarise(pr = mean(pr_age), n = n(), .groups = "drop") |> filter(n >= 30)
+pr_bmi <- dfc |> mutate(bin = ntile(bmi2, 40)) |> group_by(bin) |>
+  summarise(bmi2 = mean(bmi2), pr = mean(pr_bmi), n = n(), .groups = "drop")
+pr_plot <- function(d, x, xlab) {
+  ggplot(d, aes({{ x }}, pr)) +
+    geom_point(colour = pal2[1], alpha = 0.6) +
+    geom_smooth(method = "loess", formula = y ~ x, se = FALSE, colour = pal2[2]) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE, colour = "black", linetype = "dashed") +
+    labs(x = xlab, y = "Mean partial residual")
+}
+(lg_plot(by_age, age, "Age (years)") + labs(tag = "A") | lg_plot(by_bmi, bmi2, "BMI (kg/m²)") + labs(tag = "B")) /
+  (pr_plot(pr_age, age, "Age (years)") + labs(tag = "C") | pr_plot(pr_bmi, bmi2, "BMI (kg/m²)") + labs(tag = "D"))
+```
+
+Age is clearly not linear in the logit: the Box–Tidwell term is highly significant (z = `r sprintf("%.1f", bt_tab$statistic[1])`), the spline improves fit by χ² = `r sprintf("%.0f", lr_age$Deviance[2])`, and the empirical logit rises steeply to about age 55–60 and then flattens or declines slightly (@fig-logit A, C). This supports using age bands rather than a straight-line term. BMI is much closer to linear in the logit: the Box–Tidwell term is not significant (p = `r fmt_p(bt_tab$p.value[2])`) and the curve in @fig-logit B and D hugs the straight line, with only mild flattening at both ends (spline test p = `r fmt_p(lr_bmi[["Pr(>Chi)"]][2])`, a small departure that is detectable only because of the sample size). The categorical BMI classes are therefore a reasonable, interpretable summary, at the price of some lost resolution.
+
+## Multicollinearity {#sec-vif}
+
+```{r}
+#| label: tbl-vif
+#| tbl-cap: "Generalised variance inflation factors (GVIF). GVIF^(1/(2·df)) is comparable to a VIF on the square-root scale; GVIF^(1/(2·df))² is shown against the VIF < 5 rule."
+vif_m1 <- car::vif(m1)
+vif_cont <- car::vif(m_cont)
+vif_m2 <- tryCatch(car::vif(m2, type = "predictor"), error = function(e) NULL)
+as_vif <- function(v, model) {
+  if (is.matrix(v)) {
+    as_tibble(v, rownames = "term") |>
+      transmute(model, term, df = Df, gvif = GVIF, adj = `GVIF^(1/(2*Df))`, vif_equiv = adj^2)
+  } else tibble(model, term = names(v), df = 1, gvif = v, adj = sqrt(v), vif_equiv = v)
+}
+vif_tab <- bind_rows(as_vif(vif_m1, "Model 1 (categorical)"),
+                     if (!is.null(vif_m2)) as_vif(vif_m2, "Model 2 (predictor-wise)"),
+                     as_vif(vif_cont, "Continuous age and BMI"))
+vif_tab |>
+  gt(groupname_col = "model") |>
+  fmt_number(c(gvif, adj, vif_equiv), decimals = 2) |>
+  cols_label(term = "Term", df = "df", gvif = "GVIF", adj = "GVIF^(1/(2·df))",
+             vif_equiv = "VIF equivalent")
+```
+
+In Model 1, every GVIF^(1/(2·df)) is at most `r sprintf("%.2f", max(vif_tab$adj[vif_tab$model == "Model 1 (categorical)"]))` (VIF equivalent ≤ `r sprintf("%.2f", max(vif_tab$vif_equiv[vif_tab$model == "Model 1 (categorical)"]))`), so there is no collinearity concern, consistent with the weak correlation between age and BMI (r = `r sprintf("%.2f", cor_p$estimate)`). In Model 2 the predictor-wise values for the main effects are large (up to `r sprintf("%.1f", max(vif_tab$vif_equiv[vif_tab$model == "Model 2 (predictor-wise)"]))` on the VIF scale) because each main effect is correlated with its own product terms. This is structural and expected when interactions are in the model, is not a sign of redundant predictors, and does not affect the interaction tests; it is the reason the main-effect rows of Model 2 must be read as effects at the reference age (18–29), not as average effects.
+
+## Goodness of fit {#sec-gof}
+
+With about 139,000 observations the Hosmer–Lemeshow (HL) test rejects for trivial discrepancies [@nattino2020], so it is read together with the calibration plot and the pseudo-R². Because the predictors are categorical, the data collapse to a small number of covariate patterns and the deviance and Pearson statistics can also be computed on the grouped data.
+
+```{r}
+#| label: gof
+agg <- df |>
+  group_by(age10years, bmi_class, gender, f_hx_dm) |>
+  summarise(events = sum(undiagnosed_dm == "Yes"), n = n(), .groups = "drop")
+gof_pat <- function(m, name) {
+  f <- update(formula(m), cbind(events, n - events) ~ .)
+  g <- glm(f, family = binomial, data = agg)
+  dfree <- nrow(agg) - length(coef(g))
+  pear <- sum(residuals(g, "pearson")^2)
+  exp_ev <- fitted(g) * agg$n
+  tibble(model = name, patterns = nrow(agg), df = dfree,
+         deviance = deviance(g), p_dev = pchisq(deviance(g), dfree, lower.tail = FALSE),
+         pearson = pear, p_pear = pchisq(pear, dfree, lower.tail = FALSE),
+         small_expected = sum(exp_ev < 5 | (agg$n - exp_ev) < 5))
+}
+gof_tab <- imap_dfr(mods, ~gof_pat(.x, .y))
+# Max difference between individual-level and grouped-data fits (cross-check)
+g1 <- glm(cbind(events, n - events) ~ age10years + bmi_class + gender + f_hx_dm,
+          family = binomial, data = agg)
+agg_check <- max(abs(coef(g1) - coef(m1)))
+```
+
+```{r}
+#| label: tbl-fit
+#| tbl-cap: "Model fit and discrimination: information criteria, pseudo-R², Hosmer–Lemeshow test, grouped deviance and Pearson χ², and AUC."
+fit_tab |>
+  left_join(gof_tab, by = "model") |>
+  transmute(Model = model, Parameters = k, AIC = aic, BIC = bic,
+            `McFadden R²` = mcfadden, `Nagelkerke R²` = nagelkerke,
+            `HL χ² (df 8)` = hl_chi2, `HL p` = hl_p,
+            `Deviance (df)` = sprintf("%.1f (%d)", deviance, df), `Dev p` = p_dev,
+            `Pearson (df)` = sprintf("%.1f (%d)", pearson, df), `Pearson p` = p_pear,
+            AUC = sprintf("%.3f (%.3f–%.3f)", auc, auc_lo, auc_hi)) |>
+  gt() |>
+  fmt_number(c(AIC, BIC), decimals = 1) |>
+  fmt_number(c(`McFadden R²`, `Nagelkerke R²`), decimals = 4) |>
+  fmt_number(`HL χ² (df 8)`, decimals = 1) |>
+  text_transform(fn = fmt_pt, locations = cells_body(c(`HL p`, `Dev p`, `Pearson p`))) |>
+  tab_source_note(sprintf("Grouped-data deviance and Pearson statistics use %d covariate patterns; the number of patterns with an expected count <5 events or non-events is %s (Model 1/Model 2). Individual- and grouped-data coefficients agree to %s.",
+                          nrow(agg), paste(gof_tab$small_expected, collapse = "/"), signif(agg_check, 2)))
+```
+
+```{r}
+#| label: fig-calibration
+#| fig-cap: "Calibration: observed versus predicted risk of undiagnosed DM in ten risk groups (HL groups) for the final model, with 95% Wilson CIs. The diagonal is perfect calibration."
+#| fig-height: 4.5
+hl_final <- hoslem.test(m_final$y, fitted(m_final), g = 10)
+cal <- tibble(
+  pred = hl_final$expected[, "yhat1"] / (hl_final$expected[, "yhat0"] + hl_final$expected[, "yhat1"]),
+  obs_n = hl_final$observed[, "y1"] + hl_final$observed[, "y0"],
+  obs_ev = hl_final$observed[, "y1"]
+) |>
+  mutate(ci = map2(obs_ev, obs_n, prev_ci)) |>
+  unnest(ci)
+ggplot(cal, aes(pred * 100, prev)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.1, colour = "grey50") +
+  geom_point(colour = pal2[1], size = 2.5) +
+  labs(x = "Mean predicted risk (%)", y = "Observed prevalence (%)")
+```
+
+Model 1 does not fit adequately: the Hosmer–Lemeshow test is significant (χ² = `r sprintf("%.1f", fit_tab$hl_chi2[1])`, p `r fmt_p(fit_tab$hl_p[1])`), and so are the grouped deviance and Pearson statistics (both p < 0.001). Model 2 fits well (HL p = `r fmt_p(fit_tab$hl_p[2])`; grouped deviance p = `r fmt_p(gof_tab$p_dev[2])`, Pearson p = `r fmt_p(gof_tab$p_pear[2])`). Here the HL test is not merely reacting to the sample size, because Model 1 fails while Model 2 does not on the same data; the main-effects model misses real structure that the interactions capture. @fig-calibration shows close agreement between predicted and observed risk across all ten groups for the final model. Pseudo-R² values are low (McFadden `r sprintf("%.3f", fit_tab$mcfadden[2])`, Nagelkerke `r sprintf("%.3f", fit_tab$nagelkerke[2])`), as expected when only four coarse predictors are used for an outcome with a 2.8% base rate. Low R² here means individual risk is only partly predictable from these variables, not that the associations are weak or the model is wrong. `r gof_tab$small_expected[1]` of the `r nrow(agg)` covariate patterns (Model 1) and `r gof_tab$small_expected[2]` (Model 2) have an expected count below 5 events or non-events, so the grouped chi-square approximations are rougher for those cells.
+
+## Influential observations and outliers {#sec-influence}
+
+```{r}
+#| label: influence
+aug <- augment(m_final, data = df, type.predict = "response")
+n_obs <- nrow(aug); p_par <- length(coef(m_final))
+thr <- c(cook = 4 / n_obs, hat = 2 * p_par / n_obs, resid = 3, dfb = 2 / sqrt(n_obs))
+dfb <- dfbetas(m_final)
+aug$max_abs_dfb <- apply(abs(dfb), 1, max)
+infl_tab <- tibble(
+  measure = c("Cook's distance", "Leverage (hat value)", "Standardised deviance residual",
+              "Max |DFBETAS| over parameters"),
+  threshold = c(sprintf("> 4/n = %.2e", thr["cook"]), sprintf("> 2p/n = %.2e", thr["hat"]),
+                "|r| > 3", sprintf("> 2/√n = %.4f", thr["dfb"])),
+  maximum = c(max(aug$.cooksd), max(aug$.hat), max(abs(aug$.std.resid)), max(aug$max_abs_dfb)),
+  n_flag = c(sum(aug$.cooksd > thr["cook"]), sum(aug$.hat > thr["hat"]),
+             sum(abs(aug$.std.resid) > 3), sum(aug$max_abs_dfb > thr["dfb"])),
+  n_flag_cases = c(sum(aug$.cooksd > thr["cook"] & aug$undiagnosed_dm == "Yes"),
+                   sum(aug$.hat > thr["hat"] & aug$undiagnosed_dm == "Yes"),
+                   sum(abs(aug$.std.resid) > 3 & aug$undiagnosed_dm == "Yes"),
+                   sum(aug$max_abs_dfb > thr["dfb"] & aug$undiagnosed_dm == "Yes"))
+)
+write_csv(infl_tab, "results/influence_summary.csv")
+
+flag_both <- aug$.cooksd > thr["cook"] & abs(aug$.std.resid) > 3
+pat_flag <- aug |>
+  filter(abs(.std.resid) > 3) |>
+  count(age10years, bmi_class, gender, f_hx_dm, name = "n_flagged")
+```
+
+```{r}
+#| label: tbl-influence
+#| tbl-cap: "Influence and outlier diagnostics for the final model."
+infl_tab |>
+  gt() |>
+  fmt_scientific(maximum, decimals = 2) |>
+  text_transform(fn = function(x) x, locations = cells_body(threshold)) |>
+  fmt_number(c(n_flag, n_flag_cases), decimals = 0, use_seps = TRUE) |>
+  cols_label(measure = "Measure", threshold = "Threshold", maximum = "Maximum",
+             n_flag = "Records flagged", n_flag_cases = "of which cases") |>
+  tab_source_note(sprintf("At n = %s the 4/n and 2/√n rules flag every case (their value for an event in any covariate pattern exceeds the threshold), so the absolute maxima are more informative.",
+                          fmt_n(n_obs)))
+```
+
+```{r}
+#| label: fig-influence
+#| fig-cap: "Diagnostics by covariate pattern and outcome for the final model: Cook's distance against leverage (A) and standardised deviance residuals against predicted risk (B). Point size is the number of records."
+#| fig-height: 4.5
+pat_d <- aug |>
+  group_by(age10years, bmi_class, gender, f_hx_dm, undiagnosed_dm) |>
+  summarise(n = n(), cook = first(.cooksd), hat = first(.hat), res = first(.std.resid),
+            fit = first(.fitted), .groups = "drop")
+pa <- ggplot(pat_d, aes(hat, cook, colour = undiagnosed_dm, size = n)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = thr["cook"], linetype = "dashed") +
+  geom_vline(xintercept = thr["hat"], linetype = "dotted") +
+  scale_y_log10() +
+  scale_colour_manual(values = pal2, name = "Undiagnosed DM") +
+  scale_size_continuous(range = c(1, 6), guide = "none") +
+  labs(x = "Leverage (hat value)", y = "Cook's distance (log scale)", tag = "A")
+pb <- ggplot(pat_d, aes(fit, res, colour = undiagnosed_dm, size = n)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = c(-3, 3), linetype = "dashed") +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = pal2, name = "Undiagnosed DM") +
+  scale_size_continuous(range = c(1, 6), guide = "none") +
+  labs(x = "Predicted risk", y = "Standardised deviance residual", tag = "B")
+pa + pb + plot_layout(guides = "collect") & theme(legend.position = "bottom")
+```
+
+Influence is negligible in absolute terms. The largest Cook's distance is `r sprintf("%.4f", max(aug$.cooksd))` (far below 1), the largest hat value is `r sprintf("%.4f", max(aug$.hat))`, and the largest |DFBETAS| is `r sprintf("%.2f", max(aug$max_abs_dfb))`. The conventional cut-offs 4/n and 2/√n are tiny at this n, and every case in every covariate pattern exceeds them (@tbl-influence); those rules are not informative here. The `r fmt_n(sum(abs(aug$.std.resid) > 3))` observations with |standardised deviance residual| > 3 are all cases in the lowest-risk patterns (@fig-influence B): in a group where predicted risk is about 0.2%, any case has a large residual by construction, and these are genuine screening-detected cases rather than errors. We therefore keep all observations. Excluding them would amount to selecting on the outcome and would bias the age odds ratios upward, so no such refit is reported.
+
+## Discrimination and classification {#sec-roc}
+
+```{r}
+#| label: roc
+roc_df <- imap_dfr(rocs, ~tibble(model = .y, fpr = 1 - .x$specificities, tpr = .x$sensitivities))
+roc_test <- if (length(rocs) >= 2) roc.test(rocs[[1]], rocs[[length(rocs)]], method = "delong") else NULL
+
+# 10-fold cross-validated AUC for the final model
+set.seed(20251213)
+folds <- sample(rep(1:10, length.out = nrow(df)))
+cv_pred <- numeric(nrow(df))
+for (k in 1:10) {
+  fit_k <- update(m_final, data = df[folds != k, ])
+  cv_pred[folds == k] <- predict(fit_k, newdata = df[folds == k, ], type = "response")
+}
+cv_roc <- roc(as.integer(df$undiagnosed_dm == "Yes"), cv_pred, levels = c(0, 1),
+              direction = "<", quiet = TRUE)
+
+# Confusion matrices at two thresholds
+y <- as.integer(df$undiagnosed_dm == "Yes")
+p_fin <- fitted(m_final)
+thr_youden <- as.numeric(coords(rocs[[length(rocs)]], "best", best.method = "youden",
+                                ret = "threshold", transpose = FALSE)[1, 1])
+conf_at <- function(p, y, thr, label) {
+  pred <- as.integer(p >= thr)
+  tp <- sum(pred == 1 & y == 1); fp <- sum(pred == 1 & y == 0)
+  fn <- sum(pred == 0 & y == 1); tn <- sum(pred == 0 & y == 0)
+  tibble(rule = label, threshold = thr, TP = tp, FP = fp, FN = fn, TN = tn,
+         sens = tp / (tp + fn), spec = tn / (tn + fp), ppv = tp / (tp + fp),
+         npv = tn / (tn + fn), screened_positive = (tp + fp) / length(y))
+}
+conf_tab <- bind_rows(
+  conf_at(p_fin, y, thr_youden, "Youden-optimal"),
+  conf_at(p_fin, y, mean(y), "Sample prevalence"),
+  conf_at(p_fin, y, 0.5, "Conventional 0.5")
+)
+write_csv(conf_tab, "results/classification_performance.csv")
+```
+
+```{r}
+#| label: fig-roc
+#| fig-cap: "ROC curves for the fitted models. The cross-validated AUC for the final model is given in the text."
+#| fig-height: 4.5
+ggplot(roc_df, aes(fpr, tpr, colour = model)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 1) +
+  scale_colour_manual(values = pal4, name = NULL) +
+  coord_equal() +
+  labs(x = "1 - specificity", y = "Sensitivity") +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: tbl-classification
+#| tbl-cap: "Classification performance of the final model at three probability thresholds (confusion-matrix counts, sensitivity, specificity, predictive values)."
+conf_tab |>
+  mutate(ppv = ifelse(is.nan(ppv), NA_real_, ppv), across(c(TP, FP, FN, TN), fmt_n)) |>
+  gt() |>
+  sub_missing(missing_text = "undefined (no positives)") |>
+  fmt_number(threshold, decimals = 4) |>
+  fmt_percent(c(sens, spec, ppv, npv, screened_positive), decimals = 1) |>
+  cols_label(rule = "Threshold rule", threshold = "Cut-off", sens = "Sensitivity",
+             spec = "Specificity", ppv = "PPV", npv = "NPV",
+             screened_positive = "Classified high-risk")
+```
+
+The cross-validated (10-fold) AUC of the final model is `r sprintf("%.3f", as.numeric(auc(cv_roc)))`, essentially equal to the in-sample `r sprintf("%.3f", fit_tab$auc[2])`, so there is no meaningful optimism with `r n_par_m2 - 1` slope parameters and `r fmt_n(n_events)` events. Discrimination is acceptable but modest (AUC ≈ 0.74, @fig-roc); Model 2 has a marginally higher AUC than Model 1 (`r sprintf("%.3f", fit_tab$auc[2])` against `r sprintf("%.3f", fit_tab$auc[1])`; DeLong test p `r fmt_p(roc_test$p.value)`), a difference that is statistically detectable at this sample size but practically negligible, so the interaction terms improve calibration (@sec-gof) rather than ranking. At the conventional 0.5 cut-off the model classifies nobody as positive, because no covariate pattern has a predicted risk near 50%; this is expected for an outcome with 2.8% prevalence and is why the table uses prevalence-based thresholds. At the Youden-optimal cut-off (`r sprintf("%.3f", conf_tab$threshold[1])`) the model finds `r sprintf("%.0f", 100 * conf_tab$sens[1])`% of cases (sensitivity) with specificity `r sprintf("%.0f", 100 * conf_tab$spec[1])`%, but flags `r sprintf("%.0f", 100 * conf_tab$screened_positive[1])`% of all adults as high-risk, and only `r sprintf("%.1f", 100 * conf_tab$ppv[1])`% of those flagged have undiagnosed DM (PPV). This is a population-level triage signal, not an individual diagnostic test, and every screened person still needs a glucose test.
+
+# Present {#sec-present}
+
+## Regression tables {#sec-tables}
+
+```{r}
+#| label: tbl-m1
+#| tbl-cap: "Model 1 (main effects): adjusted associations with undiagnosed DM. B = log-odds coefficient; SE = standard error; aOR = adjusted odds ratio."
+tbl_m1 <- merge_b_or(
+  tbl_regression(m1, exponentiate = FALSE, label = var_labels, estimate_fun = label_style_number(digits = 2)),
+  tbl_regression(m1, exponentiate = TRUE, label = var_labels),
+  or_label = "aOR", global = TRUE
+)
+tbl_m1 |>
+  as_gt() |>
+  tab_source_note(fit_note("Model 1"))
+```
+
+```{r}
+#| label: tbl-m2
+#| tbl-cap: "Model 2 (full age interactions). Main-effect rows are the associations in the reference age group (18–29 years); interaction rows show how each association differs in the other age groups. B = log-odds coefficient; aOR = adjusted odds ratio."
+tbl_m2 <- merge_b_or(
+  tbl_regression(m2, exponentiate = FALSE, label = var_labels, estimate_fun = label_style_number(digits = 2)),
+  tbl_regression(m2, exponentiate = TRUE, label = var_labels),
+  or_label = "aOR"
+)
+tbl_m2 |>
+  as_gt() |>
+  tab_source_note(fit_note("Model 2"))
+```
+
+Because Model 2 lets every predictor interact with age, it is equivalent to fitting BMI class, gender and family history separately within each age band; the age-specific estimates are reported in @tbl-strat. That table is easier to read than the interaction rows of @tbl-m2, so the interpretation below is based on it and on the predicted risks.
+
+```{r}
+#| label: tbl-metrics
+#| tbl-cap: "Fit metrics for all models."
+fit_tab |>
+  transmute(Model = model, n, Events = events, Parameters = k, AIC = aic, BIC = bic,
+            `McFadden R²` = mcfadden, `Nagelkerke R²` = nagelkerke, `HL p` = hl_p,
+            AUC = sprintf("%.3f (%.3f–%.3f)", auc, auc_lo, auc_hi)) |>
+  gt() |>
+  fmt_number(c(AIC, BIC), decimals = 1) |>
+  fmt_number(c(`McFadden R²`, `Nagelkerke R²`), decimals = 4) |>
+  fmt_number(c(n, Events), decimals = 0, use_seps = TRUE) |>
+  text_transform(fn = fmt_pt, locations = cells_body(`HL p`))
+```
+
+## Interaction plots {#sec-intplots}
+
+Predicted risks are standardised over the observed distribution of the other covariates (the covariate-pattern frequencies in the analysis population), so the curves compare like with like. They come from Model 2 (full age interactions), which lets each trajectory differ freely. Ribbons are 95% intervals from 2,000 draws of the coefficient vector from its estimated multivariate normal distribution.
+
+```{r}
+#| label: std-pred
+pat_all <- df |> count(age10years, bmi_class, gender, f_hx_dm, name = "w")
+B_draw <- MASS::mvrnorm(2000, coef(m2), vcov(m2))
+
+std_pred <- function(fit, set, B = B_draw) {
+  grid <- expand.grid(set, stringsAsFactors = FALSE)
+  trm <- delete.response(terms(fit))
+  map_dfr(seq_len(nrow(grid)), function(i) {
+    nd <- pat_all
+    for (v in names(set)) nd[[v]] <- factor(grid[[v]][i], levels = levels(df[[v]]))
+    X <- model.matrix(trm, nd)
+    pr <- plogis(X %*% t(B))
+    draws <- colSums(pr * nd$w) / sum(nd$w)
+    tibble(est = sum(plogis(X %*% coef(fit)) * nd$w) / sum(nd$w),
+           lo = quantile(draws, 0.025), hi = quantile(draws, 0.975))
+  }) |> bind_cols(grid)
+}
+lv <- function(v) levels(df[[v]])
+sp_gender <- std_pred(m2, list(age10years = lv("age10years"), gender = lv("gender")))
+sp_fh <- std_pred(m2, list(age10years = lv("age10years"), f_hx_dm = lv("f_hx_dm")))
+sp_bmi <- std_pred(m2, list(age10years = lv("age10years"), bmi_class = lv("bmi_class")))
+write_csv(bind_rows(gender = sp_gender, family_history = sp_fh, bmi_class = sp_bmi,
+                    .id = "panel"), "results/predicted_probabilities_model2.csv")
+```
+
+```{r}
+#| label: fig-intplot
+#| fig-cap: "Predicted probability (%) of undiagnosed DM across age groups from Model 2, by gender (A), family history of DM (B) and BMI class (C), with 95% interval ribbons."
+#| fig-height: 9
+int_plot <- function(d, colvar, lab, pal, tag) {
+  d <- d |> mutate(age_num = as.integer(factor(age10years, lv("age10years"))))
+  ggplot(d, aes(age_num, est * 100, colour = .data[[colvar]], fill = .data[[colvar]],
+                group = .data[[colvar]])) +
+    geom_ribbon(aes(ymin = lo * 100, ymax = hi * 100), alpha = 0.18, colour = NA) +
+    geom_line(linewidth = 1) + geom_point(size = 2) +
+    scale_x_continuous(breaks = 1:5, labels = lv("age10years")) +
+    scale_colour_manual(values = pal, name = lab) +
+    scale_fill_manual(values = pal, name = lab) +
+    labs(x = "Age group (years)", y = "Predicted probability (%)", tag = tag)
+}
+int_plot(sp_gender, "gender", "Gender", pal2, "A") /
+  int_plot(sp_fh, "f_hx_dm", "Family history of DM", pal2, "B") /
+  int_plot(sp_bmi, "bmi_class", "BMI class", pal4, "C")
+```
+
+The trajectories rise with age for every group but are not parallel (@fig-intplot). The gap between men and women is absent in 18–29 year-olds and opens from age 30 (panel A). The gap by family history is present at every age and grows in absolute terms (panel B). Adults with obesity have the highest predicted risk in every age band up to 59, with the largest advantage in younger and middle-aged adults; after 50 the lines for the BMI classes converge, and the intervals for underweight overlap with the others because of small numbers (panel C).
+
+## Age-stratified adjusted odds ratios {#sec-strat}
+
+```{r}
+#| label: tbl-strat
+#| tbl-cap: "Supplementary table: adjusted odds ratios (95% CI) of BMI class, gender and family history within each age group (separate logistic model per age group, mutually adjusted)."
+#| eval: !expr "any_sig"
+strat_fit <- function(a) {
+  glm(undiagnosed_dm ~ bmi_class + gender + f_hx_dm, family = binomial,
+      data = df |> filter(age10years == a)) |>
+    tbl_regression(exponentiate = TRUE, label = var_labels[-1]) |>
+    modify_column_hide(columns = any_of(c("p.value", "conf.low", "conf.high"))) |>
+    modify_header(estimate = "**aOR**", ci = "**95% CI**")
+}
+strata_tabs <- map(lv("age10years"), strat_fit)
+strat_events <- df |> count(age10years, undiagnosed_dm) |>
+  pivot_wider(names_from = undiagnosed_dm, values_from = n)
+tbl_strat <- tbl_merge(strata_tabs,
+                       tab_spanner = paste0("**", lv("age10years"), "**"))
+tbl_strat |>
+  as_gt() |>
+  tab_source_note(paste0("Events (cases) per age group: ",
+                         paste(sprintf("%s = %s", strat_events$age10years, fmt_n(strat_events$Yes)),
+                               collapse = "; "), "."))
+```
+
+```{r}
+#| label: key-numbers
+strat_all <- map_dfr(lv("age10years"), function(a) {
+  glm(undiagnosed_dm ~ bmi_class + gender + f_hx_dm, family = binomial,
+      data = df |> filter(age10years == a)) |>
+    tidy(exponentiate = TRUE, conf.int = TRUE) |>
+    mutate(age = a)
+})
+strat_tidy <- function(term, age) strat_all |> filter(term == !!term, age == !!age)
+sor <- function(term, age) {
+  r <- strat_tidy(term, age)
+  sprintf("%.2f (95%% CI %.2f–%.2f)", r$estimate, r$conf.low, r$conf.high)
+}
+pp <- function(d, age, col, lvl) {
+  sprintf("%.1f", 100 * d$est[d$age10years == age & d[[col]] == lvl])
+}
+pv <- function(g) sprintf("%.2f", prev_tab$prev[prev_tab$level == g])
+```
+
+Within each age band, the odds ratio for obesity falls from `r sprintf("%.1f", strat_tidy("bmi_classObese", "18–29")$estimate)` at 18–29 years to `r sprintf("%.1f", strat_tidy("bmi_classObese", ">59")$estimate)` above 59; family history falls from `r sprintf("%.1f", strat_tidy("f_hx_dmYes", "18–29")$estimate)` to about 2 from age 30; and male gender moves from `r sprintf("%.2f", strat_tidy("genderMale", "18–29")$estimate)` (no excess) to 1.3–1.5. Underweight is not associated with undiagnosed DM in any age band after adjustment, although the crude odds ratio was below 1 (@tbl-uni): underweight adults are young, and age explains that apparent protection.
+
+## Sensitivity analyses {#sec-sens}
+
+```{r}
+#| label: sensitivity
+type_bg_model <- update(m1, . ~ . + type_bg)
+d_excl <- df |> filter(!flag_implaus)
+m1_excl <- update(m1, data = d_excl)
+d_allrows <- d_all
+m1_all <- update(m1, data = d_allrows)
+
+or_tab <- function(m, name) {
+  tidy(m, exponentiate = TRUE, conf.int = TRUE) |>
+    filter(!str_detect(term, "Intercept"), !str_detect(term, ":")) |>
+    transmute(model = name, term,
+              or = sprintf("%.2f (%.2f–%.2f)", estimate, conf.low, conf.high))
+}
+sens_or <- bind_rows(or_tab(m1, "Model 1: main analysis (n = 139,116)"),
+                     or_tab(m1_excl, sprintf("Excluding extreme age/height/weight (n = %s)", fmt_n(nrow(d_excl)))),
+                     or_tab(m1_all, sprintf("Including SPSS-filtered BMI (n = %s)", fmt_n(nrow(d_allrows)))),
+                     or_tab(type_bg_model, "Adjusted for glucose test type")) |>
+  filter(term != "type_bgRandom")
+
+int_p <- function(data) {
+  mm <- update(m1, data = data)
+  map_dbl(int_terms, function(t) {
+    mt <- update(mm, as.formula(paste(". ~ . +", t)), data = data)
+    anova(mm, mt, test = "Chisq")$`Pr(>Chi)`[2]
+  })
+}
+int_p_all <- tibble(
+  analysis = c("Main analysis", "Excluding extreme values", "Including SPSS-filtered BMI"),
+  `Age × BMI class` = NA_real_, `Age × Gender` = NA_real_, `Age × Family history` = NA_real_)
+for (i in 1:3) {
+  dat <- list(df, d_excl, d_allrows)[[i]]
+  int_p_all[i, 2:4] <- as.list(int_p(dat))
+}
+```
+
+```{r}
+#| label: tbl-sens-or
+#| tbl-cap: "Sensitivity of the Model 1 adjusted odds ratios (95% CI) to analytic choices."
+sens_or |>
+  pivot_wider(names_from = model, values_from = or) |>
+  mutate(term = str_replace_all(term, c("age10years" = "Age ", "bmi_class" = "BMI: ",
+                                        "genderMale" = "Male", "f_hx_dmYes" = "Family history: Yes"))) |>
+  gt() |>
+  cols_label(term = "Term")
+```
+
+```{r}
+#| label: tbl-sens-int
+#| tbl-cap: "Sensitivity of the age-interaction tests: likelihood-ratio p-values for each interaction added singly to Model 1."
+int_p_all |>
+  gt() |>
+  text_transform(fn = fmt_pt, locations = cells_body(-analysis)) |>
+  cols_label(analysis = "Analysis")
+```
+
+```{r}
+#| label: tbl-sens-cont
+#| tbl-cap: "Continuous-predictor sensitivity model: adjusted odds ratios per 10 years of age and per 5 kg/m² of BMI."
+m_cont2 <- glm(undiagnosed_dm ~ I(age / 10) + I(bmi2 / 5) + gender + f_hx_dm,
+               family = binomial, data = df)
+tidy(m_cont2, exponentiate = TRUE, conf.int = TRUE) |>
+  filter(term != "(Intercept)") |>
+  mutate(term = recode(term, `I(age/10)` = "Age, per 10 years", `I(bmi2/5)` = "BMI, per 5 kg/m²",
+                       genderMale = "Male (vs female)", f_hx_dmYes = "Family history (yes vs no)")) |>
+  transmute(Term = term, aOR = estimate, `95% CI` = sprintf("%.2f–%.2f", conf.low, conf.high),
+            `p-value` = p.value) |>
+  gt() |>
+  fmt_number(aOR, decimals = 2) |>
+  text_transform(fn = fmt_pt, locations = cells_body(`p-value`))
+```
+
+The sensitivity analyses do not change the conclusions. Excluding the `r n_flag` records with extreme age, height or weight, or adding back the `r fmt_n(sum(d_all$filter == "Not Selected"))` records with BMI outside 16–50 kg/m², changes each Model 1 odds ratio by 3% or less, and the three interaction tests stay significant at essentially the same p-values (@tbl-sens-or, @tbl-sens-int). Adjusting for glucose test type (fasting or random) moves the odds ratios modestly (for example family history 2.02 → 1.88 and age 30–39 2.91 → 2.78) and does not alter their direction or significance. A continuous-predictor model gives an odds ratio of `r sprintf("%.2f", exp(coef(m_cont2))["I(age/10)"])` per 10 years of age and `r sprintf("%.2f", exp(coef(m_cont2))["I(bmi2/5)"])` per 5 kg/m² of BMI; it is shown for comparison only, because age is not linear in the logit (@fig-logit).
+
+## Interpretation and discussion {#sec-discussion}
+
+
+### Principal findings
+
+**Objective 1.** Among `r fmt_n(nrow(df))` adults screened in Kelantan in 2023–2025, `r sprintf("%.2f", prev_overall$prev)`% (95% CI `r sprintf("%.2f", prev_overall$lo)`–`r sprintf("%.2f", prev_overall$hi)`%) had undiagnosed DM by the screening glucose criteria, about 1 in 36. Prevalence rose steeply with age, from `r pv("18–29")`% at 18–29 years to `r pv("50–59")`% at 50–59 and `r pv(">59")`% above 59 (@tbl-prev), so about `r sprintf("%.0f", 100 * sum(df$undiagnosed_dm == "Yes" & df$age >= 40) / n_events)`% of all cases found were in people aged 40 or older. Prevalence was `r pv("Male")`% in men against `r pv("Female")`% in women, `r pv("Yes")`% with a family history of DM against `r pv("No")`% without, and `r pv("Obese")`% in adults with obesity against `r pv("Normal")`% with normal weight.
+
+**Objective 2.** After mutual adjustment, older age, overweight and obesity, male gender and a family history of DM were each associated with higher odds of undiagnosed DM (Model 1, @tbl-m1). Age was the strongest factor (adjusted OR `r sprintf("%.1f", exp(coef(m1))["age10years>59"])` for >59 versus 18–29 years), followed by family history (aOR `r sprintf("%.2f", exp(coef(m1))["f_hx_dmYes"])`), obesity (`r sprintf("%.2f", exp(coef(m1))["bmi_classObese"])`), overweight (`r sprintf("%.2f", exp(coef(m1))["bmi_classOverweight"])`) and male gender (`r sprintf("%.2f", exp(coef(m1))["genderMale"])`). Underweight was not associated with undiagnosed DM (aOR `r sprintf("%.2f", exp(coef(m1))["bmi_classUnderweight"])`). These average associations hide important differences by age, however: all three interactions with age were significant, and the interaction model fits the data far better than the main-effects model (@tbl-fit).
+
+### Effect modification by age
+
+- **BMI.** The odds ratio for obesity was largest in the youngest adults, `r sor("bmi_classObese", "18–29")` at 18–29 years, and fell steadily to `r sor("bmi_classObese", ">59")` above 59. Overweight showed a similar overall decline, from `r sor("bmi_classOverweight", "18–29")` to `r sor("bmi_classOverweight", ">59")`. On the absolute scale the picture is different, because baseline risk is very low in the young: the standardised predicted risk was `r pp(sp_bmi, "18–29", "bmi_class", "Obese")`% for adults with obesity against `r pp(sp_bmi, "18–29", "bmi_class", "Normal")`% for those of normal weight at 18–29 years (a difference of about one percentage point), compared with `r pp(sp_bmi, "40–49", "bmi_class", "Obese")`% against `r pp(sp_bmi, "40–49", "bmi_class", "Normal")`% at 40–49 years (about three percentage points). Obesity therefore multiplies risk most in the young, but the largest number of extra cases attributable to excess weight arises in middle age. Above age 50 the BMI gradient is much weaker, consistent with excess weight being only one of several drivers of dysglycaemia in later life (age-related beta-cell decline, other comorbidities) and with survivor effects in the oldest adults.
+- **Gender.** Men and women had similar odds at 18–29 years (aOR `r sor("genderMale", "18–29")`), and men had higher odds from age 30 onward (`r sor("genderMale", "30–39")` at 30–39; 1.3–1.5 in the older bands). We can only speculate about the reasons, which these data cannot test: possible explanations include differences in who attends screening at younger ages, in body-fat distribution and in health-seeking behaviour. The result suggests that men aged 30 and above deserve particular attention in outreach.
+- **Family history.** A family history of DM carried the largest relative risk in the youngest group (`r sor("f_hx_dmYes", "18–29")`) and about a doubling at older ages (`r sor("f_hx_dmYes", ">59")` above 59). In absolute terms the gap widens with age, from `r pp(sp_fh, "18–29", "f_hx_dm", "Yes")`% against `r pp(sp_fh, "18–29", "f_hx_dm", "No")`% at 18–29 years to `r pp(sp_fh, ">59", "f_hx_dm", "Yes")`% against `r pp(sp_fh, ">59", "f_hx_dm", "No")`% above 59. A positive family history is therefore a useful flag at every age, and it is the one risk factor that identifies a clearly higher-risk group among young adults.
+
+These are statistical interactions on the odds-ratio (multiplicative) scale. Because baseline risk differs so much by age, a smaller odds ratio in older adults still corresponds to a larger absolute risk, and both scales are shown (@tbl-strat, @fig-intplot).
+
+### Relevance for Kelantan
+
+The overall prevalence of 2.76% among screened adults is lower than the 5.9% of adults with raised blood glucose but no known diabetes reported nationally by NHMS 2023 [@nhms2023]; these figures should not be compared directly. NHMS is a population survey, whereas NHSI covers people who presented for screening, and 88% of the screening tests here were random capillary glucose, which uses an 11.1 mmol/L threshold and probably misses people whose diabetes would be detected on a fasting test at 7.0 mmol/L. Consistent with this, the apparent prevalence was higher among adults tested fasting (`r pv("Fasting")`%) than randomly (`r pv("Random")`%); fasting and random tests were probably also done in different kinds of people, so this contrast cannot be read as a pure effect of test type. The 2.76% should therefore be treated as a conservative estimate of the burden of undiagnosed diabetes among screening attendees. The reported prevalence of known and unknown diabetes in Kelantan is high (16.3% in NHMS 2023, versus 15.6% nationally [@nhms2023]), so even this lower yield represents a large number of people in absolute terms.
+
+The age gradient has direct programme implications. Yield was about ten times higher in adults aged 50 and over than in those under 30, and the cases found in adults younger than 30 numbered only `r fmt_n(sum(df$undiagnosed_dm == "Yes" & df$age10years == "18–29"))` of `r fmt_n(n_events)`. When screening capacity is limited, prioritising people aged 40 or more, and younger adults with a family history of diabetes or obesity, would raise the yield per test; in men the case for prioritising starts at 30. The effect of obesity on relative risk in young adults, and the strong family-history effect, support early health promotion for these groups even where absolute prevalence is still low. Our findings agree in direction with a Malaysian community screening study in a low-income island population, in which overweight and obese adults had higher adjusted odds of undiagnosed DM than those of normal weight [@kamarudin2024]; the sizes of the odds ratios are not comparable because the populations, age structures and definitions differ.
+
+The BMI classes in the data are standard WHO classes (checked in @sec-read). WHO has noted that Asian populations carry higher cardiometabolic risk at lower BMI than these cut-offs imply, and has described additional public-health action points at 23.0 and 27.5 kg/m² [@who2004bmi]. Our finding that overweight (25–29.9) already carries about 1.4 times the odds of normal weight is consistent with risk starting below the 30 kg/m² obesity threshold. We did not test alternative cut-offs, which would be a sensible further analysis.
+
+The risk-model results also show the limits of a four-variable triage. AUC was about 0.74, and a cut-off that picks up four out of five cases would still flag more than 40% of screened adults as high-risk, with a 5% positive predictive value. Age, BMI, gender and family history can help decide whom to test first but cannot replace a glucose test.
+
+### Statistical considerations
+
+The age-by-covariate interactions improved model calibration far more than discrimination (AUC `r sprintf("%.3f", fit_tab$auc[1])` to `r sprintf("%.3f", fit_tab$auc[2])`), which fits their role: they describe how risk factors act differently at different ages rather than adding much predictive information. With about 139,000 observations, p-values are small even for modest effects, so the odds ratios, intervals and absolute risks matter more than significance. Model diagnostics showed no influential observations, and results were stable in all sensitivity analyses.
+
+## Limitations
+
+1. **Cross-sectional design.** Associations are not causal and the temporal order of BMI, glucose and family history cannot be established.
+2. **Outcome measurement.** The outcome rests on a single capillary glucose measurement, 88% of them random rather than fasting, without confirmation by a second test or an oral glucose tolerance test. This probably misclassifies some people and, with the stricter random-glucose cut-off, likely underestimates prevalence. Test type was associated with the outcome and with unmeasured selection into fasting tests; adjusting for it changed the odds ratios only modestly.
+3. **Selection.** NHSI participants are people who attended screening, not a random sample of Kelantan adults, so the prevalence applies to screening attendees and cannot be generalised to all adults without caution. Records with BMI <16 or >50 kg/m² were already removed by the NHSI filter (n = 2,237), so people at the extremes are not represented.
+4. **No year, site or district variable.** Prevalence is pooled across 2023–2025, trends over time cannot be shown, and clustering by screening site or district could not be modelled, so confidence intervals may be somewhat too narrow if outcomes cluster.
+5. **Limited covariates.** Ethnicity, hypertension, waist circumference, education, physical activity and rural–urban residence were unavailable, and residual confounding is likely. Family history was probably self-reported, and misclassification could bias estimates in either direction.
+6. **Known diabetes.** The file has no indicator of previously diagnosed DM; we assume, as the outcome definition states, that people with known diabetes were identified and excluded before analysis.
+7. **Categorisation and multiple testing.** Age and BMI were analysed in categories. The age effect is clearly non-linear, so age bands are suitable, but finer detail within bands is lost. Three interaction tests were performed; all remained significant after Bonferroni adjustment.
+8. **Source verification (note to authors).** The NHMS 2023 figures quoted from the fact sheet [@nhms2023] could not be checked against the original PDF while drafting and should be verified before submission.
+
+**Strengths:** a very large, complete data set (no missing values), a prespecified modelling plan, calibration and discrimination assessed with cross-validation, and robust results across sensitivity analyses.
+
+# Conclusion {#sec-conclusion}
+
+In 139,116 adults screened in Kelantan during 2023–2025, `r sprintf("%.2f", prev_overall$prev)`% (95% CI `r sprintf("%.2f", prev_overall$lo)`–`r sprintf("%.2f", prev_overall$hi)`%) had undiagnosed diabetes, with the prevalence rising from about half a percent in the youngest adults to above 5% from age 50. Older age, overweight and obesity, male gender and a family history of diabetes were each independently associated with higher odds, and age modified all three of the other associations: the relative effect of obesity and of family history was strongest in young adults, while the male excess appeared only from age 30. The interaction model fitted the data well, where the main-effects model did not, while discrimination remained modest (AUC about 0.74). For screening programmes in Kelantan, the findings support prioritising adults aged 40 and over, men from 30, and younger adults with obesity or a family history of diabetes, while keeping a glucose test as the basis of diagnosis.
+
+```{r}
+#| label: export-results
+#| include: false
+# Aggregate model outputs for the results folder (no individual-level data)
+bind_rows(Model1 = tidy(m1, exponentiate = FALSE, conf.int = TRUE),
+          Model2 = tidy(m2, exponentiate = FALSE, conf.int = TRUE), .id = "model") |>
+  mutate(or = exp(estimate), or_lo = exp(conf.low), or_hi = exp(conf.high)) |>
+  write_csv("results/model_coefficients.csv")
+write_csv(strat_all, "results/age_stratified_adjusted_or.csv")
+write_csv(conf_tab, "results/classification_performance.csv")
+write_csv(sens_or, "results/sensitivity_or_model1.csv")
+write_csv(int_p_all, "results/sensitivity_interaction_p.csv")
+write_csv(gof_tab, "results/gof_grouped.csv")
+```
+
+# Reproducibility {.unnumbered}
+
+The code, summary results and README are in the [GitHub repository](https://github.com/msyazwihusham-netizen/regression-analysis-assignment).
+
+```{r}
+#| label: session-info
+sessionInfo()
+```
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
