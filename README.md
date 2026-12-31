@@ -23,7 +23,7 @@ The analyses are worked examples of regression on health topics, from data check
 2. Open the README in the folder of the analysis you want.
 3. To read a report, download its `.html` file and open it in a browser.
 
-The linear regression can be reproduced from the files provided. The logistic regression uses patient-level data that are not included here, so its code can be read but not run without access to those data.
+Both analyses can be reproduced from the files provided. The logistic regression data are individual screening records, so keep this repository private and do not share the dataset.
 
 ## Authors and maintainers
 
