@@ -4,7 +4,6 @@
 
 This repository contains two regression analyses on health topics, written in R and Quarto. Each analysis has its own folder with its code, report and README.
 
-> **Note:** the linear regression uses an AI-generated dataset that does not describe real people. The logistic regression uses real screening data.
 
 ## Analyses
 
