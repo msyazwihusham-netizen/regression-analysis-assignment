@@ -15,7 +15,6 @@ This folder contains a reproducible Quarto analysis of how years working, physic
 
 ## Contents
 
-- [Why this project is useful](#why-this-project-is-useful)
 - [Authors and maintainers](#authors-and-maintainers)
 - [Folder structure](#folder-structure)
 - [How to reproduce the analysis](#how-to-reproduce-the-analysis)
