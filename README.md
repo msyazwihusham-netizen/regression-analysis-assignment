@@ -13,7 +13,6 @@ This repository contains a reproducible Quarto analysis of how years working, ph
 
 ## Contents
 
-- [Why this project is useful](#why-this-project-is-useful)
 - [Authors and maintainers](#authors-and-maintainers)
 - [Repository structure](#repository-structure)
 - [How to reproduce the analysis](#how-to-reproduce-the-analysis)
