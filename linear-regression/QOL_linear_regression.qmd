@@ -27,6 +27,7 @@ format:
     fig-height: 4.5
     fig-dpi: 150
     fig-align: center
+bibliography: references.bib
 execute:
   echo: true
   warning: false
@@ -61,9 +62,15 @@ The analysis follows the four parts of the assignment:
 3. **Assess**: checks of the regression assumptions and influential-observation analysis.
 4. **Present**: regression tables and an interaction plot.
 
+**Source code:** the data, code and README are in the [GitHub repository](https://github.com/msyazwihusham-netizen/regression-analysis-assignment).
+
 # Reason: data preparation and exploratory analysis
 
 ## Packages and settings
+
+The analysis was done in R [@rcore]. Data were read and prepared with readxl [@readxl], janitor [@janitor] and the
+tidyverse [@tidyverse]. Tables were made with gtsummary [@gtsummary] and gt [@gt], and model output was extracted with
+broom [@broom]. Regression diagnostics used car [@car] and lmtest [@lmtest].
 
 ```{r}
 #| label: setup
@@ -1415,6 +1422,11 @@ activity programmes for people with obesity. This simulated dataset provides no 
 **Conclusion.** In this simulated dataset, quality of life was positively associated with years working and physical activity. The association
 with physical activity was significantly stronger in obese participants, and obesity was associated with lower quality of
 life mainly at low-to-moderate activity levels.
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
 
 # Appendix: session information
 

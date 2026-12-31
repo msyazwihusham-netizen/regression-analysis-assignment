@@ -6,6 +6,8 @@ This folder contains a reproducible Quarto analysis of how years working, physic
 
 **Main finding:** in this simulated dataset, higher physical activity was associated with higher QOL in everyone, but the association was about 2.4 times as strong in obese participants (3.76 vs 1.54 QOL points per activity point; interaction p < 0.001).
 
+**Read the report online:** [published on Posit Connect Cloud](https://01a2cad7-8f67-5cc7-f024-9dd76a3bd444.share.connect.posit.cloud/)
+
 [Back to the main README](../README.md)
 
 ## Contents
@@ -40,6 +42,7 @@ This project was written and is maintained by:
 | [`QOL_linear_regression.qmd`](QOL_linear_regression.qmd) | Quarto source: all code and narrative |
 | [`QOL_linear_regression.html`](QOL_linear_regression.html) | Rendered, self-contained report |
 | [`dataset_QOL.xlsx`](dataset_QOL.xlsx) | AI-generated dataset and codebook (never modified; all cleaning is done in code) |
+| [`references.bib`](references.bib) | Bibliography used by the report |
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Analysis plan, decisions log and implementation notes |
 | [`AGENT.md`](AGENT.md) | Working conventions for collaborators and AI agents |
 | `README.md` | This overview |
