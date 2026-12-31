@@ -2,16 +2,19 @@
 
 **DrPH Multivariable Analysis: Linear Regression Assignment**
 
-This folder contains a reproducible Quarto analysis of how years working, physical activity and obesity relate to quality of life (QOL) in 400 participants. It also tests whether the association between physical activity and QOL differs by obesity status.
+This folder contains a reproducible Quarto analysis of how years working, physical activity and obesity relate to quality of life (QOL) in an AI-generated dataset of 400 simulated participants. It also tests whether the association between physical activity and QOL differs by obesity status.
 
-**Main finding:** higher physical activity was associated with higher QOL in everyone, but the association was about 2.4 times as strong in obese participants (3.76 vs 1.54 QOL points per activity point; interaction p < 0.001).
+**Main finding:** in this simulated dataset, higher physical activity was associated with higher QOL in everyone, but the association was about 2.4 times as strong in obese participants (3.76 vs 1.54 QOL points per activity point; interaction p < 0.001).
 
 [Back to the main README](../README.md)
 
 ## Why this project is useful
 
-- **For public health readers:** it shows that the QOL difference linked to obesity depends on physical activity, a pattern that a main-effects model would miss.
-- **For students and analysts:** it is a worked, reproducible example of multiple linear regression in R, from data checks to interpreting an interaction, model diagnostics and sensitivity analysis.
+> **Note:** the dataset is AI-generated for teaching purposes. It does not describe real people, so the results should not be used as evidence about quality of life or to guide health decisions.
+
+- **For students:** it is a worked example of multiple linear regression in R, from data checks to model diagnostics and sensitivity analysis.
+- **For learning about interactions:** it shows how the association between physical activity and quality of life can differ by obesity status, and how a main-effects model would miss this.
+- **For reuse:** the data, code and report are all provided, so every result can be reproduced and the workflow adapted to real data.
 
 ## Contents
 
@@ -44,7 +47,7 @@ This project was written and is maintained by:
 |---|---|
 | [`QOL_linear_regression.qmd`](QOL_linear_regression.qmd) | Quarto source: all code and narrative |
 | [`QOL_linear_regression.html`](QOL_linear_regression.html) | Rendered, self-contained report |
-| [`dataset_QOL.xlsx`](dataset_QOL.xlsx) | Raw data and codebook (never modified; all cleaning is done in code) |
+| [`dataset_QOL.xlsx`](dataset_QOL.xlsx) | AI-generated dataset and codebook (never modified; all cleaning is done in code) |
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Analysis plan, decisions log and implementation notes |
 | [`AGENT.md`](AGENT.md) | Working conventions for collaborators and AI agents |
 | `README.md` | This overview |
@@ -75,7 +78,9 @@ If Quarto cannot find R, set the `QUARTO_R` environment variable to the `bin` fo
 
 ## Data
 
-The analysis uses the `Data` sheet of `dataset_QOL.xlsx` (400 rows, 4 columns). The `Summary_Codebook` sheet is used only for variable definitions. The workbook is the starting point of the analysis; this folder does not include code that generates the data.
+**The data are AI-generated and do not describe real people.**
+
+The analysis uses the `Data` sheet of `dataset_QOL.xlsx` (400 rows, 4 columns). The `Summary_Codebook` sheet is used only for variable definitions. The workbook is the starting point of the analysis; the tool, prompt and parameters used to generate it are not documented here.
 
 | Variable | Role | Type and range | Description |
 |---|---|---|---|
@@ -185,17 +190,18 @@ Results are for the final model.
 - **Obesity** was associated with lower QOL mainly at low to moderate activity. At a score of 7.5 the difference was no longer statistically significant.
 - **Years working** had a small positive association with QOL, about 2.6 points per decade after adjustment.
 
-**Practical implication:** if the association is causal, which this study cannot establish, promoting physical activity could be especially valuable for the quality of life of people with obesity.
+**Illustrative only:** if a similar pattern were found in real data, it would suggest studying physical activity programmes for people with obesity. This simulated dataset provides no evidence for or against that.
 
 ## Limitations and suggested improvements
 
 | Limitation | Suggested improvement |
 |---|---|
-| The data are treated as cross-sectional, so causation and direction cannot be established | Use longitudinal or intervention data |
-| Only three predictors; confounding is possible (for example by age, sex, income or comorbidities) | Collect and adjust for these variables |
-| Obesity is binary, which loses information | Record BMI or waist circumference as continuous measures |
-| Few participants at very high activity levels | Recruit more highly active participants and test for non-linear effects |
-| Final model evaluated on the same data used to fit it | Validate with cross-validation, bootstrapping or an external sample |
+| The data are AI-generated, so the results cannot be generalised to real people or used to infer causes | Repeat the analysis with real data collected under ethical approval |
+| The process used to generate the data is not documented, so the estimates cannot be compared with known true values | Record the tool, prompt or code and the parameters used |
+| Only three predictors; a real study would need to consider confounders such as age, sex, income and comorbidities | Include these variables in a real study |
+| Obesity is binary, which loses information | Use BMI or waist circumference as continuous measures |
+| Few participants at very high activity levels | Include more highly active participants and test for non-linear effects |
+| Final model evaluated on the same data used to fit it | Validate with cross-validation, bootstrapping or a separate sample |
 
 ## Where to find each assessed component
 

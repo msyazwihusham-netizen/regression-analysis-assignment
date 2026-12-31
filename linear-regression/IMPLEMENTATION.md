@@ -265,4 +265,7 @@ $env:QUARTO_R = "C:\Program Files\R\R-4.6.2\bin"
 - Revised 2026-12-31 against the marking rubric: added section 4.7 (remedial measures) and, in the discussion,
   suggestions for improvement and practical implications; replaced causal wording ("benefit") with "association".
   Models and results unchanged. `README.md` added.
+- 2026-12-31: the authors confirmed that the dataset is AI-generated. The report and READMEs now say so, and the
+  limitations, suggestions and practical implications were rewritten to match. This replaces the description of the data
+  as cross-sectional in section 5. Models and results unchanged.
 - Numbers in the narrative use `gtsummary::style_number()` so they round the same way as the tables.

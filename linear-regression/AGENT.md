@@ -13,7 +13,7 @@ Guidance for any AI agent (or collaborator) working on the QOL linear regression
 
 | File | Rule |
 |---|---|
-| `dataset_QOL.xlsx` | Raw data. **Read-only — never edit, overwrite or re-save.** Analysis uses sheet `Data`; sheet `Summary_Codebook` is reference only. |
+| `dataset_QOL.xlsx` | AI-generated data; does not describe real people, so never present results as real-world evidence. **Read-only — never edit, overwrite or re-save.** Analysis uses sheet `Data`; sheet `Summary_Codebook` is reference only. |
 | `QOL_linear_regression.qmd` | The only analysis source. All cleaning happens in code here, not in Excel. |
 | `QOL_linear_regression.html` | Rendered output. Regenerate, never hand-edit. |
 | `IMPLEMENTATION.md` | Plan and decisions log. |

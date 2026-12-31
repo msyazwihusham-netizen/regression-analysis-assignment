@@ -39,8 +39,17 @@ knitr:
 # Introduction
 
 This report examines the relationship between **quality of life (QOL)** and three independent variables:
-**years working**, **physical activity score** and **obesity status**, using data from 400 participants
-(`dataset_QOL.xlsx`). The outcome is continuous and is assumed to be roughly normally (Gaussian) distributed, so
+**years working**, **physical activity score** and **obesity status**, using an AI-generated dataset of 400 simulated
+participants (`dataset_QOL.xlsx`).
+
+::: {.callout-important}
+## The data are AI-generated
+
+The dataset was generated with AI for teaching purposes and does not describe real people. The results show how the
+methods work. They are not evidence about quality of life and should not guide health decisions.
+:::
+
+The outcome is continuous and is assumed to be roughly normally (Gaussian) distributed, so
 linear regression is used.
 
 The analysis follows the four parts of the assignment:
@@ -101,7 +110,7 @@ sgn     <- function(x, d = 2) ifelse(x < 0, paste0("- ", fmt_num(abs(x), d)), pa
 
 ## Importing the data
 
-The data are stored in an Excel workbook. The `haven` package reads only SPSS, Stata and SAS files and cannot open
+The AI-generated data are stored in an Excel workbook. The `haven` package reads only SPSS, Stata and SAS files and cannot open
 `.xlsx` files, so the data are read with `readxl::read_excel()`, which belongs to the tidyverse family. The workbook has
 two sheets. Only the `Data` sheet is analysed; `Summary_Codebook` is used as a reference for variable definitions.
 
@@ -233,7 +242,7 @@ All values fall within the codebook ranges, `obesity` has only the two expected 
 `r sum(duplicated(raw))` duplicated records. A few values lie on the limits of a scale: `r sum(df$qol == 100)`
 participants have the maximum QOL score of 100, and `r sum(df$phys_activity == 0)` and `r sum(df$phys_activity == 10)`
 participants have physical activity scores of 0 and 10. These counts are small, are allowed by the codebook and are
-treated as genuine values. Given how few participants score 100, a ceiling effect on QOL is unlikely to matter.
+treated as valid values. Given how few participants score 100, a ceiling effect on QOL is unlikely to matter.
 
 ## Missing data
 
@@ -1032,8 +1041,9 @@ at2 <- filter(assump_tests, model == final_name)
 - **Homoscedasticity**: the scale–location smoother is flat and the Breusch–Pagan test is not significant
   (BP = `r fmt_num(at2$statistic[2])`, `r fmt_p(at2$p.value[2])`), so the variance is constant.
 - **Independence**: the Durbin–Watson statistic is `r fmt_num(at2$statistic[3])`, close to the ideal value of 2
-  (`r fmt_p(at2$p.value[3])`), and residuals show no pattern by row order. The data are cross-sectional with one
-  record per participant, so independence depends mainly on the study design. The test result is consistent with it.
+  (`r fmt_p(at2$p.value[3])`), and residuals show no pattern by row order. The data are simulated with one
+  record per participant, so independence depends mainly on how the records were generated. The test result is
+  consistent with it.
 - **Linearity** (above) and **no multicollinearity** (VIF ≈ 1) are also met.
 
 All assumptions of linear regression are reasonably satisfied for the final model.
@@ -1363,7 +1373,7 @@ strongest in people with obesity.
 
 # Discussion and conclusion
 
-**Summary of findings.** In this sample of `r nrow(df)` participants, all three variables were associated with
+**Summary of findings.** In this simulated sample of `r nrow(df)` participants, all three variables were associated with
 quality of life. The final model includes a physical activity × obesity interaction and explains
 `r fmt_num(100 * glance(m2)$r.squared, 1)`% of the variance in QOL, compared with
 `r fmt_num(100 * glance(m1)$r.squared, 1)`% for the main-effects model.
@@ -1383,28 +1393,26 @@ Cook's distance, and removing them did not change any conclusion.
 
 **Limitations.**
 
-- The data are cross-sectional, so the associations cannot be interpreted as causal. For example, people with better
-  QOL may be more able to be physically active.
-- Only three predictors were available. Unmeasured confounders such as age, sex, income, comorbidities and mental
-  health may explain part of the associations, and years working is likely to be correlated with age.
+- The data are AI-generated, so the results cannot be generalised to real people or used to infer causes.
+- The process used to generate the data is not documented, so the estimates cannot be compared with known true values.
+- Only three predictors were available. A real study would need to consider confounders such as age, sex, income,
+  comorbidities and mental health.
 - Obesity is a binary variable, so information on the degree of adiposity (e.g. BMI) is lost.
-- QOL and physical activity are scores, and the results depend on how well those instruments measure the constructs.
 - The final model was evaluated on the same data used to fit it, so its performance in new samples is unknown.
 
 **Suggestions for improvement.**
 
-- Use longitudinal or intervention data to establish the direction of the associations.
-- Measure and adjust for likely confounders, such as age, sex, income, comorbidities and mental health.
-- Record BMI or waist circumference as continuous measures instead of a binary obesity status.
-- Recruit more participants with very high activity scores and test for non-linear effects, because only
+- Repeat the analysis with real data collected under ethical approval, including likely confounders.
+- Document how any simulated data are generated, so that the estimates can be compared with the true values.
+- Use BMI or waist circumference as continuous measures instead of a binary obesity status.
+- Include more participants with very high activity scores and test for non-linear effects, because only
   `r sum(df$phys_activity >= 9)` participants scored 9 or more.
-- Validate the model with cross-validation, bootstrapping or an external sample.
+- Validate the model with cross-validation, bootstrapping or a separate sample.
 
-**Practical implications.** If the associations are causal, which this study cannot establish, promoting physical
-activity could be especially valuable for the quality of life of people with obesity. Intervention studies in this
-group would be a sensible next step.
+**Illustrative interpretation.** If a similar pattern were found in real data, it would suggest studying physical
+activity programmes for people with obesity. This simulated dataset provides no evidence for or against that.
 
-**Conclusion.** Quality of life was positively associated with years working and physical activity. The association
+**Conclusion.** In this simulated dataset, quality of life was positively associated with years working and physical activity. The association
 with physical activity was significantly stronger in obese participants, and obesity was associated with lower quality of
 life mainly at low-to-moderate activity levels.
 
