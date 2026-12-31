@@ -2,18 +2,20 @@
 
 **DrPH Multivariable Analysis**
 
-This repository contains two regression analyses of health data, written in R and Quarto. Each analysis has its own folder with its code, report and README.
+This repository contains two regression analyses on health topics, written in R and Quarto. Each analysis has its own folder with its code, report and README.
+
+> **Note:** the linear regression uses an AI-generated dataset that does not describe real people. The logistic regression uses real screening data, which are not shared here.
 
 ## Analyses
 
 | Analysis | Question | Main finding | Start here |
 |---|---|---|---|
-| Linear regression | How do years working, physical activity and obesity relate to quality of life? | Physical activity was more strongly associated with quality of life in obese participants | [Linear regression README](linear-regression/README.md) |
+| Linear regression (simulated data) | How do years working, physical activity and obesity relate to quality of life? | In the simulated data, physical activity was more strongly associated with quality of life in obese participants | [Linear regression README](linear-regression/README.md) |
 | Logistic regression | Which factors are associated with undiagnosed diabetes among screened adults in Kelantan, and do they differ by age? | Prevalence was 2.76%; obesity and family history had their largest odds ratios in young adults | [Logistic regression README](logistic-regression/README.md) |
 
 ## Why this project is useful
 
-The analyses are worked examples of regression for health data, from data checks and exploratory analysis to model building, model checking and interpretation. Both test an interaction and explain what it means in practice.
+The analyses are worked examples of regression on health topics, from data checks and exploratory analysis to model building, model checking and interpretation. Both test an interaction and explain what it means in practice.
 
 ## Getting started
 
