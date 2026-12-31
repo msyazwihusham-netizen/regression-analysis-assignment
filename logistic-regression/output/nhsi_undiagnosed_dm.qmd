@@ -111,7 +111,7 @@ d_all <- raw |>
     type_bg = factor(type_bg, c("Fasting", "Random"))
   )
 
-glimpse(d_all)
+# Individual records are not printed here, because this report is shared publicly
 ```
 
 ```{r}
