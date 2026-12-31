@@ -45,6 +45,7 @@ This folder contains a binary logistic regression analysis of undiagnosed diabet
 | [`output/results/`](output/results/) | Summary results as CSV files |
 | [`output/references.bib`](output/references.bib) | Bibliography used by the report |
 | [`reference/`](reference/) | Reading notes and source list |
+| [`nhsi_kelantan.sav`](nhsi_kelantan.sav) | Source dataset in SPSS format (never modified; all cleaning is done in code) |
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Analysis plan, decisions and changes to the plan |
 | [`AGENT.md`](AGENT.md) | Working conventions for collaborators and AI agents |
 
@@ -52,7 +53,7 @@ This folder contains a binary logistic regression analysis of undiagnosed diabet
 
 ## Data and privacy
 
-**The dataset is not included in this repository.** `nhsi_kelantan.sav` contains patient-level health-screening records, which were used with permission from the Director of the Kelantan State Health Department. Anyone who wants to use the data needs permission from the data owner. The files shared here contain summary results only.
+The dataset, `nhsi_kelantan.sav`, is included in this **private** repository. It contains one record per screened adult and has no names, identity card numbers, contact details, dates or locations. The data were used with permission from the Director of the Kelantan State Health Department. Do not share the file outside this repository, and remove it from the repository and its history before making the repository public.
 
 The source file has 141,353 records and 13 columns, with no missing values or duplicates. An existing filter in the file excludes 2,237 records with BMI below 16 or above 50 kg/m², leaving 139,116 for analysis.
 
@@ -66,9 +67,9 @@ The source file has 141,353 records and 13 columns, with no missing values or du
 
 ## How to run the analysis
 
-These steps need authorised access to the dataset. The report was produced with **R 4.6.2** and **Quarto 1.11.9**, and takes about five minutes to render.
+The report was produced with **R 4.6.2** and **Quarto 1.11.9**, and takes about five minutes to render.
 
-1. Place `nhsi_kelantan.sav` in this folder, next to `IMPLEMENTATION.md`. Never commit it to GitHub.
+1. Download or clone this repository, keeping `nhsi_kelantan.sav` in this folder.
 2. Install the required packages in R:
 
    ```r
