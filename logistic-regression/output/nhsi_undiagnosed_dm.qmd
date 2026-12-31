@@ -1238,6 +1238,8 @@ write_csv(gof_tab, "results/gof_grouped.csv")
 
 # Reproducibility {.unnumbered}
 
+The code, summary results and README are in the [GitHub repository](https://github.com/msyazwihusham-netizen/regression-analysis-assignment).
+
 ```{r}
 #| label: session-info
 sessionInfo()
